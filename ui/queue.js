@@ -13,7 +13,7 @@ export function createQueue(saved = {}) {
 }
 
 function withUid(track) {
-  return { id: track.id, title: track.title ?? "", channel: track.channel ?? "", uid: ++lastUid };
+  return { id: track.id, title: track.title ?? "", channel: track.channel ?? "", art: track.art ?? "", uid: ++lastUid };
 }
 
 /** Appends tracks and returns the index of the first one added. */

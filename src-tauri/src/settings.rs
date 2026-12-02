@@ -1,3 +1,4 @@
+use crate::soundcloud::is_track_url;
 use crate::youtube::{is_video_id, Track};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -13,16 +14,37 @@ pub enum Repeat {
     One,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    #[default]
+    Youtube,
+    Soundcloud,
+}
+
+/// The queue of one source and how it is played.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QueueState {
+    pub shuffle: bool,
+    pub repeat: Repeat,
+    pub queue: Vec<Track>,
+    pub current: Option<usize>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct PlayerState {
     pub volume: u8,
     pub always_on_top: bool,
+    pub compact: bool,
+    pub source: Source,
+    // The YouTube queue stays at the top level so that older settings files still load.
     pub shuffle: bool,
     pub repeat: Repeat,
-    pub compact: bool,
     pub queue: Vec<Track>,
     pub current: Option<usize>,
+    pub soundcloud: QueueState,
 }
 
 impl Default for PlayerState {
@@ -30,11 +52,13 @@ impl Default for PlayerState {
         Self {
             volume: 70,
             always_on_top: false,
+            compact: false,
+            source: Source::Youtube,
             shuffle: false,
             repeat: Repeat::Off,
-            compact: false,
             queue: Vec::new(),
             current: None,
+            soundcloud: QueueState::default(),
         }
     }
 }
@@ -42,26 +66,32 @@ impl Default for PlayerState {
 impl PlayerState {
     pub fn sanitize(&mut self) {
         self.volume = self.volume.min(100);
-
-        let target = self.current.filter(|&i| i < self.queue.len());
-        let mut new_current = None;
-        let mut index = 0usize;
-        let mut write = 0usize;
-
-        self.queue.retain(|track| {
-            let keep = is_video_id(&track.id);
-            if keep {
-                if target == Some(index) {
-                    new_current = Some(write);
-                }
-                write += 1;
-            }
-            index += 1;
-            keep
-        });
-
-        self.current = new_current;
+        retain_valid(&mut self.queue, &mut self.current, is_video_id);
+        let soundcloud = &mut self.soundcloud;
+        retain_valid(&mut soundcloud.queue, &mut soundcloud.current, is_track_url);
     }
+}
+
+/// Drops entries with a bad id and keeps `current` pointing at the same track.
+fn retain_valid(queue: &mut Vec<Track>, current: &mut Option<usize>, valid: fn(&str) -> bool) {
+    let target = current.filter(|&i| i < queue.len());
+    let mut new_current = None;
+    let mut index = 0usize;
+    let mut write = 0usize;
+
+    queue.retain(|track| {
+        let keep = valid(&track.id);
+        if keep {
+            if target == Some(index) {
+                new_current = Some(write);
+            }
+            write += 1;
+        }
+        index += 1;
+        keep
+    });
+
+    *current = new_current;
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -132,6 +162,7 @@ mod tests {
             id: id.to_string(),
             title: format!("Title {id}"),
             channel: "Channel".to_string(),
+            art: String::new(),
         }
     }
 
@@ -150,6 +181,13 @@ mod tests {
                 compact: true,
                 queue: vec![track("dQw4w9WgXcQ"), track("abcDEF123_-")],
                 current: Some(1),
+                source: Source::Soundcloud,
+                soundcloud: QueueState {
+                    repeat: Repeat::All,
+                    queue: vec![track("https://soundcloud.com/forss/flickermood")],
+                    current: Some(0),
+                    ..QueueState::default()
+                },
             },
         };
 
@@ -219,6 +257,51 @@ mod tests {
             vec![track("dQw4w9WgXcQ"), track("abcDEF123_-")]
         );
         assert_eq!(state.current, Some(1));
+    }
+
+    #[test]
+    fn older_file_without_soundcloud_still_loads() {
+        let dir = temp_dir("older");
+        let path = dir.join("settings.json");
+        fs::write(
+            &path,
+            r#"{"apiKey":"k","player":{"volume":30,"queue":[{"id":"dQw4w9WgXcQ","title":"t","channel":"c"}],"current":0}}"#,
+        )
+        .unwrap();
+
+        let loaded = load(&path);
+        assert_eq!(loaded.api_key, "k");
+        assert_eq!(loaded.player.volume, 30);
+        assert_eq!(loaded.player.queue.len(), 1);
+        assert_eq!(loaded.player.current, Some(0));
+        assert_eq!(loaded.player.source, Source::Youtube);
+        assert_eq!(loaded.player.soundcloud, QueueState::default());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sanitize_filters_each_queue_by_its_own_rule() {
+        let mut state = PlayerState {
+            queue: vec![track("https://soundcloud.com/forss/flickermood")],
+            soundcloud: QueueState {
+                queue: vec![
+                    track("dQw4w9WgXcQ"),
+                    track("https://api.soundcloud.com/tracks/293"),
+                ],
+                current: Some(1),
+                ..QueueState::default()
+            },
+            ..PlayerState::default()
+        };
+        state.sanitize();
+
+        assert!(state.queue.is_empty());
+        assert_eq!(
+            state.soundcloud.queue,
+            vec![track("https://api.soundcloud.com/tracks/293")]
+        );
+        assert_eq!(state.soundcloud.current, Some(0));
     }
 
     #[test]

@@ -17,17 +17,48 @@ function loadApi() {
   return api;
 }
 
+/**
+ * Resolves to {load, play, pause, stop, clear, setVolume}.
+ * onState receives "playing", "buffering", "paused" or "ended", and with "playing" the video's details if known.
+ */
 export async function createPlayer(element, { onState, onError }) {
   const YT = await loadApi();
   return new Promise((resolve) => {
+    let loaded = null;
+
+    function details() {
+      const data = player.getVideoData?.();
+      if (data?.video_id !== loaded || !data.title) return null;
+      return { id: loaded, title: data.title, channel: data.author ?? "" };
+    }
+
+    const adapter = {
+      load(track, { autoplay }) {
+        loaded = track.id;
+        if (autoplay) player.loadVideoById(track.id);
+        else player.cueVideoById(track.id);
+      },
+      play: () => player.playVideo(),
+      pause: () => player.pauseVideo(),
+      stop: () => player.stopVideo(),
+      clear: () => player.stopVideo(),
+      setVolume: (volume) => player.setVolume(volume),
+    };
+
     const player = new YT.Player(element, {
       width: "100%",
       height: "100%",
       playerVars: { playsinline: 1, rel: 0, origin: location.origin },
       events: {
-        onReady: () => resolve(player),
-        onStateChange: (event) => onState(event.data, YT.PlayerState),
-        onError: (event) => onError(event.data),
+        onReady: () => resolve(adapter),
+        onStateChange: ({ data }) => {
+          const { PLAYING, BUFFERING, ENDED } = YT.PlayerState;
+          if (data === PLAYING) onState("playing", details());
+          else if (data === BUFFERING) onState("buffering");
+          else onState(data === ENDED ? "ended" : "paused");
+        },
+        onError: ({ data }) =>
+          onError(data === 101 || data === 150 ? "chủ video không cho phát nhúng" : `lỗi ${data}`),
       },
     });
   });
