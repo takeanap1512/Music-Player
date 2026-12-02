@@ -28,13 +28,42 @@
 
   <p id="status" role="status"></p>
 
+  <nav class="row">
+    <button type="button" data-tab="queue-tab" aria-pressed="true">Hàng đợi</button>
+    <button type="button" data-tab="search-tab" aria-pressed="false">Tìm kiếm</button>
+    <button type="button" data-tab="settings-tab" aria-pressed="false">Cài đặt</button>
+  </nav>
+
   <main>
-    <form id="add" class="row">
-      <input id="link" type="text" placeholder="Dán link video hoặc playlist" autocomplete="off" required>
-      <button type="submit">Thêm</button>
-    </form>
-    <p id="empty">Hàng đợi trống.</p>
-    <ol id="queue"></ol>
+    <section id="queue-tab" class="tab">
+      <form id="add" class="row">
+        <input id="link" type="text" placeholder="Dán link video hoặc playlist" autocomplete="off" required>
+        <button type="submit">Thêm</button>
+      </form>
+      <p id="empty">Hàng đợi trống.</p>
+      <ol id="queue"></ol>
+    </section>
+
+    <section id="search-tab" class="tab" hidden>
+      <form id="search" class="row">
+        <input id="query" type="search" placeholder="Tên bài hát, ca sĩ" autocomplete="off" required>
+        <button type="submit">Tìm</button>
+      </form>
+      <p id="search-note"></p>
+      <ol id="results"></ol>
+    </section>
+
+    <section id="settings-tab" class="tab" hidden>
+      <form id="key-form">
+        <label for="api-key">YouTube Data API key (chỉ cần cho tìm kiếm)</label>
+        <div class="row">
+          <input id="api-key" type="password" autocomplete="off" required>
+          <button type="submit">Lưu key</button>
+        </div>
+      </form>
+      <p id="key-state"></p>
+      <button id="key-clear" type="button" hidden>Xoá key</button>
+    </section>
   </main>
 </body>
 </html>

@@ -5,8 +5,9 @@ import { createPlayer, playlistIds } from "./player.js";
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
 
-const queue = Q.createQueue();
-const settings = { volume: 70, alwaysOnTop: false };
+let queue = Q.createQueue();
+const settings = { volume: 70, alwaysOnTop: false, compact: false };
+let hasApiKey = false;
 let player = null;
 let playing = false;
 let errorStreak = 0;
@@ -18,6 +19,48 @@ function say(message, isError = false) {
   const status = $("status");
   status.textContent = message;
   status.classList.toggle("error", isError);
+}
+
+// ---- persistence ----
+
+let savedState = null; // stays null until loading succeeds, so a failed load never overwrites the file
+let saveTimer;
+
+const snapshot = () => ({
+  ...settings,
+  shuffle: queue.shuffle,
+  repeat: queue.repeat,
+  current: queue.current,
+  queue: queue.tracks.map(({ id, title, channel }) => ({ id, title, channel })),
+});
+
+function persist() {
+  if (savedState === null) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const state = snapshot();
+    const text = JSON.stringify(state);
+    if (text === savedState) return;
+    try {
+      await invoke("save_state", { player: state });
+      savedState = text;
+    } catch (error) {
+      say(String(error), true);
+    }
+  }, 400);
+}
+
+async function restore() {
+  try {
+    const { player: saved, hasApiKey: key } = await invoke("load_state");
+    const { volume, alwaysOnTop, compact } = saved;
+    Object.assign(settings, { volume, alwaysOnTop, compact });
+    queue = Q.createQueue(saved);
+    hasApiKey = key;
+    savedState = JSON.stringify(snapshot());
+  } catch (error) {
+    say(String(error), true);
+  }
 }
 
 // ---- playback ----
@@ -225,6 +268,71 @@ function render() {
   $("pin").setAttribute("aria-pressed", String(settings.alwaysOnTop));
   renderQueue();
   $("empty").hidden = queue.tracks.length > 0;
+  $("key-state").textContent = hasApiKey ? "Đã lưu một API key trên máy này." : "Chưa có API key.";
+  $("key-clear").hidden = !hasApiKey;
+  persist();
+}
+
+// ---- search ----
+
+function resultRow(track) {
+  const item = document.createElement("li");
+  const info = document.createElement("div");
+  info.className = "info";
+  const image = document.createElement("img");
+  image.src = thumbnail(track.id);
+  image.alt = "";
+  image.loading = "lazy";
+  const text = document.createElement("span");
+  const title = document.createElement("strong");
+  title.textContent = track.title;
+  title.title = track.title;
+  const channel = document.createElement("small");
+  channel.textContent = track.channel;
+  text.append(title, channel);
+  info.append(image, text);
+  item.append(
+    info,
+    button("Phát", `Phát ngay ${track.title}`, () => playAt(Q.add(queue, [track]))),
+    button("Thêm", `Thêm ${track.title} vào hàng đợi`, () => {
+      enqueue([track]);
+      say("Đã thêm vào hàng đợi.");
+    }),
+  );
+  return item;
+}
+
+let searchRun = 0;
+
+async function runSearch(query) {
+  const run = ++searchRun;
+  const note = $("search-note");
+  note.textContent = "Đang tìm…";
+  note.classList.remove("error");
+  $("results").replaceChildren();
+  try {
+    const tracks = await invoke("search", { query });
+    if (run !== searchRun) return;
+    note.textContent = tracks.length ? "" : "Không có kết quả.";
+    $("results").replaceChildren(...tracks.map(resultRow));
+  } catch (error) {
+    if (run !== searchRun) return;
+    note.textContent = String(error);
+    note.classList.add("error");
+  }
+}
+
+async function saveKey(key) {
+  try {
+    await invoke("set_api_key", { key });
+    hasApiKey = key.trim() !== "";
+    say(hasApiKey ? "Đã lưu API key." : "Đã xoá API key.");
+    render();
+    return true;
+  } catch (error) {
+    say(String(error), true);
+    return false;
+  }
 }
 
 // ---- wiring ----
@@ -249,7 +357,27 @@ $("repeat").addEventListener("click", () => {
 $("volume").addEventListener("input", (event) => {
   settings.volume = Number(event.target.value);
   player?.setVolume(settings.volume);
+  persist();
 });
+$("search").addEventListener("submit", (event) => {
+  event.preventDefault();
+  runSearch($("query").value);
+});
+$("key-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = $("api-key");
+  if (await saveKey(input.value)) input.value = "";
+});
+$("key-clear").addEventListener("click", () => saveKey(""));
+for (const tab of document.querySelectorAll("[data-tab]")) {
+  tab.addEventListener("click", () => {
+    for (const other of document.querySelectorAll("[data-tab]")) {
+      const active = other === tab;
+      other.setAttribute("aria-pressed", String(active));
+      $(other.dataset.tab).hidden = !active;
+    }
+  });
+}
 $("pin").addEventListener("click", async () => {
   const enabled = !settings.alwaysOnTop;
   await invoke("set_always_on_top", { enabled });
@@ -258,8 +386,10 @@ $("pin").addEventListener("click", async () => {
 });
 
 async function start() {
+  await restore();
   $("volume").value = settings.volume;
   render();
+  resolveTitles();
   try {
     player = await createPlayer($("player"), { onState, onError });
     player.setVolume(settings.volume);

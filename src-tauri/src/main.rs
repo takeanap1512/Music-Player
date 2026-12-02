@@ -1,6 +1,58 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod settings;
 mod youtube;
+
+use serde::Serialize;
+use settings::{PlayerState, Settings};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{Manager, State};
+
+struct Store {
+    path: PathBuf,
+    settings: Mutex<Settings>,
+}
+
+impl Store {
+    fn update(&self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        let mut settings = self.settings.lock().map_err(|e| e.to_string())?;
+        change(&mut settings);
+        settings::save(&self.path, &settings).map_err(|e| format!("Không lưu được cài đặt: {e}"))
+    }
+
+    fn read<T>(&self, get: impl FnOnce(&Settings) -> T) -> Result<T, String> {
+        let settings = self.settings.lock().map_err(|e| e.to_string())?;
+        Ok(get(&settings))
+    }
+}
+
+/// What the page is allowed to see. The API key stays on the Rust side.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Snapshot {
+    player: PlayerState,
+    has_api_key: bool,
+}
+
+#[tauri::command]
+fn load_state(store: State<'_, Store>) -> Result<Snapshot, String> {
+    store.read(|s| Snapshot {
+        player: s.player.clone(),
+        has_api_key: !s.api_key.is_empty(),
+    })
+}
+
+#[tauri::command]
+fn save_state(store: State<'_, Store>, mut player: PlayerState) -> Result<(), String> {
+    player.sanitize();
+    store.update(|s| s.player = player)
+}
+
+#[tauri::command]
+fn set_api_key(store: State<'_, Store>, key: String) -> Result<(), String> {
+    store.update(|s| s.api_key = key.trim().to_string())
+}
 
 #[tauri::command]
 fn set_always_on_top(window: tauri::Window, enabled: bool) -> Result<(), String> {
@@ -9,16 +61,45 @@ fn set_always_on_top(window: tauri::Window, enabled: bool) -> Result<(), String>
 
 #[tauri::command]
 async fn video_info(
-    client: tauri::State<'_, reqwest::Client>,
+    client: State<'_, reqwest::Client>,
     id: String,
 ) -> Result<youtube::Track, String> {
     youtube::video_info(&client, &id).await
 }
 
+#[tauri::command]
+async fn search(
+    client: State<'_, reqwest::Client>,
+    store: State<'_, Store>,
+    query: String,
+) -> Result<Vec<youtube::Track>, String> {
+    let key = store.read(|s| s.api_key.clone())?;
+    youtube::search(&client, &key, query.trim()).await
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(youtube::client())
-        .invoke_handler(tauri::generate_handler![set_always_on_top, video_info])
+        .setup(|app| {
+            let path = app.path().app_data_dir()?.join("settings.json");
+            let settings = settings::load(&path);
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_always_on_top(settings.player.always_on_top)?;
+            }
+            app.manage(Store {
+                path,
+                settings: Mutex::new(settings),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            load_state,
+            save_state,
+            set_api_key,
+            set_always_on_top,
+            video_info,
+            search
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Music Player");
 }
