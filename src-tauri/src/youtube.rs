@@ -7,6 +7,9 @@ pub struct Track {
     pub id: String,
     pub title: String,
     pub channel: String,
+    /// Cover address. Empty for YouTube, whose thumbnail follows from the id.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub art: String,
 }
 
 pub fn is_video_id(id: &str) -> bool {
@@ -52,6 +55,7 @@ pub async fn video_info(client: &reqwest::Client, id: &str) -> Result<Track, Str
         id: id.to_string(),
         title: info.title,
         channel: info.author_name,
+        art: String::new(),
     })
 }
 
@@ -126,6 +130,7 @@ fn parse_search(body: &str) -> Result<Vec<Track>, String> {
                 id,
                 title: unescape(&item.snippet.title),
                 channel: unescape(&item.snippet.channel_title),
+                art: String::new(),
             })
         })
         .collect())
@@ -192,6 +197,7 @@ mod tests {
                 id: "dQw4w9WgXcQ".into(),
                 title: "Rock & Roll '99".into(),
                 channel: "A \"B\"".into(),
+                art: String::new(),
             }]
         );
         assert!(parse_search("{}").unwrap().is_empty());

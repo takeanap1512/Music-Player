@@ -34,7 +34,9 @@ strong { font-weight: 500; }
 
 /* The YouTube player must stay visible and at least 200px tall. */
 .stage { flex: none; height: clamp(200px, 56.25vw, 55vh); background: #000; }
-.stage > * { display: block; width: 100%; height: 100%; border: 0; }
+.screen { position: relative; width: 100%; height: 100%; }
+.screen > *, #sc-widget > iframe { display: block; width: 100%; height: 100%; border: 0; }
+.screen .placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; font-size: 13px; color: var(--muted); }
 
 /* ---- controls ---- */
 
@@ -125,7 +127,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; scrollbar
 
 .entry { display: flex; gap: 8px; }
 .entry button { flex: none; }
-#add, #search { position: sticky; top: 0; z-index: 1; padding-bottom: 8px; background: var(--page); }
+#add, #search, #sc-add { position: sticky; top: 0; z-index: 1; padding-bottom: 8px; background: var(--page); }
 
 input[type="text"], input[type="search"], input[type="password"] {
   flex: 1;

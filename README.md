@@ -1,16 +1,16 @@
 # Music Player
 
-Ứng dụng nhỏ gọn cho Windows, viết bằng Rust với Tauri v2, phát nhạc YouTube thông qua trình phát YouTube IFrame chính thức trong WebView2, thiết kế để chạy song song khi chơi game.
+Ứng dụng nhỏ gọn cho Windows, viết bằng Rust với Tauri v2, phát nhạc YouTube và SoundCloud thông qua trình phát nhúng chính thức của từng dịch vụ trong WebView2, thiết kế để chạy song song khi chơi game.
 
 ## Tính năng
 
-- Dán liên kết video hoặc danh sách phát YouTube.
+- Hai tab **YouTube** và **SoundCloud** tách biệt, mỗi bên có trình phát, hàng đợi, chế độ ngẫu nhiên và lặp lại riêng. Chuyển tab sẽ tạm dừng bên vừa rời.
+- YouTube: dán liên kết video hoặc danh sách phát; tìm kiếm trực tiếp (yêu cầu khóa API YouTube Data API v3).
+- SoundCloud: dán liên kết bài, playlist hoặc liên kết chia sẻ `on.soundcloud.com`. Không cần khóa API.
 - Hàng đợi phát nhạc hỗ trợ sắp xếp lại thứ tự và xóa bài.
-- Phát ngẫu nhiên (shuffle) và lặp lại (repeat).
-- Tìm kiếm trực tiếp (yêu cầu khóa API YouTube Data API v3).
 - Luôn hiển thị trên cùng (always on top).
-- Chế độ video thu gọn 200×200.
-- Tự động khôi phục hàng đợi, âm lượng và cài đặt khi mở lại ứng dụng.
+- Chế độ trình phát thu gọn 200×200.
+- Tự động khôi phục hai hàng đợi, tab đang mở, âm lượng và cài đặt khi mở lại ứng dụng.
 
 ## Biên dịch và chạy
 
@@ -54,6 +54,8 @@ Lưu ý:
 
 ## Mức sử dụng tài nguyên
 
+Các số dưới đây đo với YouTube, trước khi thêm tab SoundCloud. SoundCloud chưa được đo.
+
 Điều kiện đo: bản release, 12 nhân logic, mỗi lần chạy khoảng 45 giây, cửa sổ bật luôn trên cùng, âm lượng bằng 0. Bộ nhớ là *private working set* của ứng dụng và toàn bộ tiến trình WebView2 liên quan; mức CPU tính theo phần trăm toàn hệ thống.
 
 | Trạng thái | Bộ nhớ | CPU | GPU | Ghi chú |
@@ -76,4 +78,7 @@ Trạng thái "tắt GPU" mặc định hiện tại do tham số `--disable-gpu
 - Các video bị chủ sở hữu chặn nhúng (embed) sẽ bị bỏ qua.
 - YouTube vẫn có thể hiển thị quảng cáo do ứng dụng dùng trình phát chính thức.
 - Liên kết dạng "Mix" (có ID danh sách phát bắt đầu bằng `RD`) chỉ thêm video đơn lẻ, không thêm cả danh sách.
+- Chưa tìm kiếm được trên SoundCloud: API của họ cần Client ID, mà muốn đăng ký phải có gói Artist Pro.
+- [Điều khoản API của SoundCloud](https://developers.soundcloud.com/docs/api/terms-of-use) cấm trình phát gộp nội dung SoundCloud với dịch vụ khác. Chưa rõ điều khoản đó có áp dụng cho trình phát nhúng hay không; tách hai tab riêng không bảo đảm là được phép.
+- Lỗi đã biết: sau khi đóng cửa sổ, tiến trình `music-player.exe` đôi khi không thoát. Có thể kết thúc nó trong Task Manager.
 - Chưa có biểu tượng khay hệ thống (tray icon), phím tắt toàn cục (global hotkeys) hay lớp phủ trong game (in-game overlay).

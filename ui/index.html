@@ -9,8 +9,19 @@
   <script src="app.js" type="module"></script>
 </head>
 <body>
+  <nav class="tabs" aria-label="Nguồn nhạc">
+    <button type="button" data-source="youtube" aria-pressed="true">YouTube</button>
+    <button type="button" data-source="soundcloud" aria-pressed="false">SoundCloud</button>
+  </nav>
+
   <div class="top">
-  <div class="stage"><div id="player"></div></div>
+  <div class="stage">
+    <div id="yt-screen" class="screen"><div id="player"></div></div>
+    <div id="sc-screen" class="screen" hidden>
+      <div id="sc-widget"></div>
+      <p id="sc-placeholder" class="placeholder">Chưa có bài SoundCloud</p>
+    </div>
+  </div>
 
   <section class="deck" aria-label="Điều khiển phát">
     <div class="now">
@@ -28,12 +39,12 @@
       <span class="glyph" data-icon="volume"></span>
       <input id="volume" type="range" min="0" max="100" aria-label="Âm lượng">
       <button id="pin" class="icon" type="button" data-icon="pin" aria-pressed="false" aria-label="Luôn ở trên cùng" title="Luôn ở trên cùng"></button>
-      <button id="compact" class="icon" type="button" data-icon="shrink" aria-pressed="false" aria-label="Thu nhỏ video" title="Thu nhỏ video"></button>
+      <button id="compact" class="icon" type="button" data-icon="shrink" aria-pressed="false" aria-label="Thu nhỏ trình phát" title="Thu nhỏ trình phát"></button>
     </div>
   </section>
   </div>
 
-  <nav class="tabs">
+  <nav id="yt-tabs" class="tabs">
     <button type="button" data-tab="queue-tab" aria-pressed="true">Hàng đợi</button>
     <button type="button" data-tab="search-tab" aria-pressed="false">Tìm kiếm</button>
     <button type="button" data-tab="settings-tab" aria-pressed="false">Cài đặt</button>
@@ -72,6 +83,18 @@
       </form>
       <p id="key-state" class="note"></p>
       <button id="key-clear" type="button" hidden>Xoá key</button>
+    </section>
+
+    <section id="sc-tab" hidden>
+      <form id="sc-add" class="entry">
+        <input id="sc-link" type="text" placeholder="Dán link bài hoặc playlist" aria-label="Link bài hoặc playlist SoundCloud" autocomplete="off" required>
+        <button type="submit">Thêm</button>
+      </form>
+      <div id="sc-empty" class="empty">
+        <p>Hàng đợi SoundCloud trống</p>
+        <p>Dán link SoundCloud ở trên</p>
+      </div>
+      <ol id="sc-queue"></ol>
     </section>
   </main>
 

@@ -1,20 +1,52 @@
-import { parseLink } from "./links.js";
+import { parseLink, parseSoundCloud } from "./links.js";
 import * as Q from "./queue.js";
 import { createPlayer, playlistIds } from "./player.js";
+import { createSoundCloud, setTracks } from "./soundcloud.js";
 import { setIcon } from "./icons.js";
 
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
 
-let queue = Q.createQueue();
-const settings = { volume: 70, alwaysOnTop: false, compact: false };
+const settings = { volume: 70, alwaysOnTop: false, compact: false, source: "youtube" };
 let hasApiKey = false;
-let player = null;
-let playing = false;
-let errorStreak = 0;
+let youtubeTab = "queue-tab";
 
 const thumbnail = (id) => `https://i.ytimg.com/vi/${id}/default.jpg`;
-const label = (track) => track.title || `Video ${track.id}`;
+
+/** Each source has its own queue and player. Only the one on screen is allowed to play. */
+function createSource(options) {
+  return {
+    queue: Q.createQueue(),
+    player: null,
+    starting: null,
+    playing: false,
+    errorStreak: 0,
+    resolving: false,
+    rows: new WeakMap(),
+    ...options,
+  };
+}
+
+const sources = {
+  youtube: createSource({
+    elements: { list: "queue", empty: "empty" },
+    create: (events) => createPlayer($("player"), events),
+    info: (track) => invoke("video_info", { id: track.id }),
+    image: (track) => thumbnail(track.id),
+    fallbackName: (track) => `Video ${track.id}`,
+  }),
+  soundcloud: createSource({
+    elements: { list: "sc-queue", empty: "sc-empty" },
+    create: async (events) => createSoundCloud($("sc-widget"), events),
+    info: (track) => invoke("soundcloud_info", { url: track.id }),
+    image: (track) => track.art,
+    // The last part of a permalink is a readable slug; set entries may only have a number.
+    fallbackName: (track) => `Bài ${decodeURIComponent(track.id.split("/").filter(Boolean).pop())}`,
+  }),
+};
+
+const active = () => sources[settings.source];
+const label = (source, track) => track.title || source.fallbackName(track);
 
 let statusTimer;
 
@@ -32,12 +64,18 @@ function say(message, isError = false) {
 let savedState = null; // stays null until loading succeeds, so a failed load never overwrites the file
 let saveTimer;
 
-const snapshot = () => ({
-  ...settings,
+const queueState = ({ queue }) => ({
   shuffle: queue.shuffle,
   repeat: queue.repeat,
   current: queue.current,
-  queue: queue.tracks.map(({ id, title, channel }) => ({ id, title, channel })),
+  queue: queue.tracks.map(({ id, title, channel, art }) => ({ id, title, channel, art })),
+});
+
+// The YouTube queue stays at the top level so that older settings files still load.
+const snapshot = () => ({
+  ...settings,
+  ...queueState(sources.youtube),
+  soundcloud: queueState(sources.soundcloud),
 });
 
 function persist() {
@@ -59,9 +97,10 @@ function persist() {
 async function restore() {
   try {
     const { player: saved, hasApiKey: key } = await invoke("load_state");
-    const { volume, alwaysOnTop, compact } = saved;
-    Object.assign(settings, { volume, alwaysOnTop, compact });
-    queue = Q.createQueue(saved);
+    const { volume, alwaysOnTop, compact, source } = saved;
+    Object.assign(settings, { volume, alwaysOnTop, compact, source });
+    sources.youtube.queue = Q.createQueue(saved);
+    sources.soundcloud.queue = Q.createQueue(saved.soundcloud);
     hasApiKey = key;
     savedState = JSON.stringify(snapshot());
   } catch (error) {
@@ -71,114 +110,147 @@ async function restore() {
 
 // ---- playback ----
 
-function load(index, { autoplay = true } = {}) {
-  const track = queue.tracks[index];
-  if (!track || !player) return;
-  if (autoplay) player.loadVideoById(track.id);
-  else player.cueVideoById(track.id);
+/** Creates the source's player on first use. Resolves to null if it cannot be loaded. */
+function ensurePlayer(source) {
+  source.starting ??= source
+    .create({
+      onState: (state, details) => onState(source, state, details),
+      onError: (reason) => onError(source, reason),
+    })
+    .then((player) => {
+      player.setVolume(settings.volume);
+      source.player = player;
+      return player;
+    })
+    .catch((error) => {
+      source.starting = null;
+      say(error.message, true);
+      return null;
+    });
+  return source.starting;
+}
+
+async function load(source, index, { autoplay = true } = {}) {
+  const track = source.queue.tracks[index];
+  if (!track) return;
+  render();
+  const player = await ensurePlayer(source);
+  // The queue may have moved on, or the user switched tabs, while the player was starting.
+  if (player && source.queue.tracks[source.queue.current] === track) {
+    player.load(track, { autoplay: autoplay && source === active() });
+  }
+}
+
+function playAt(source, index) {
+  source.errorStreak = 0;
+  Q.select(source.queue, index);
+  load(source, index);
+}
+
+function stop(source) {
+  if (source.queue.current === null) source.player?.clear();
+  else source.player?.stop();
+  source.playing = false;
   render();
 }
 
-function playAt(index) {
-  errorStreak = 0;
-  Q.select(queue, index);
-  load(index);
+function skip(source, auto = false) {
+  const index = Q.next(source.queue, { auto });
+  if (index === null) return stop(source);
+  Q.select(source.queue, index);
+  load(source, index);
 }
 
-function stop() {
-  player?.stopVideo();
-  playing = false;
-  render();
-}
-
-function skip(auto = false) {
-  const index = Q.next(queue, { auto });
-  if (index === null) return stop();
-  Q.select(queue, index);
-  load(index);
-}
-
-function back() {
-  const index = Q.previous(queue);
-  if (index !== null) load(index);
+function back(source) {
+  const index = Q.previous(source.queue);
+  if (index !== null) load(source, index);
 }
 
 function togglePlay() {
-  if (!player || !queue.tracks.length) return;
-  if (queue.current === null) return playAt(0);
-  if (playing) player.pauseVideo();
-  else player.playVideo();
+  const source = active();
+  const { queue } = source;
+  if (!queue.tracks.length) return;
+  if (queue.current === null) return playAt(source, 0);
+  if (!source.player) return load(source, queue.current);
+  if (source.playing) source.player.pause();
+  else source.player.play();
 }
 
-function onState(state, states) {
-  playing = state === states.PLAYING || state === states.BUFFERING;
-  if (state === states.PLAYING) {
-    errorStreak = 0;
-    const track = queue.tracks[queue.current];
-    const data = player.getVideoData?.();
-    if (track && data?.video_id === track.id && data.title && !track.title) {
-      track.title = data.title;
-      track.channel = data.author ?? "";
+function onState(source, state, details) {
+  const busy = state === "playing" || state === "buffering";
+  // A load that finishes after the user has switched tabs must not play out of sight.
+  if (busy && source !== active()) {
+    source.player?.pause();
+    return;
+  }
+  source.playing = busy;
+  if (state === "playing") {
+    source.errorStreak = 0;
+    const track = source.queue.tracks[source.queue.current];
+    if (details && track?.id === details.id) {
+      track.title ||= details.title;
+      track.channel ||= details.channel;
+      track.art ||= details.art ?? "";
     }
   }
-  if (state === states.ENDED) skip(true);
+  if (state === "ended") skip(source, true);
   render();
 }
 
-function onError(code) {
+function onError(source, reason) {
+  const { queue } = source;
   const track = queue.tracks[queue.current];
-  const reason = code === 101 || code === 150 ? "chủ video không cho phát nhúng" : `lỗi ${code}`;
-  say(`Bỏ qua "${track ? label(track) : "video"}": ${reason}`, true);
-  errorStreak += 1;
+  say(`Bỏ qua "${track ? label(source, track) : "bài"}": ${reason}`, true);
+  source.playing = false;
+  source.errorStreak += 1;
   // Give up once every track has failed in a row.
-  if (errorStreak >= queue.tracks.length) return;
+  if (source.errorStreak >= queue.tracks.length) return render();
   const index = Q.next(queue);
   if (index !== null && index !== queue.current) {
     Q.select(queue, index);
-    load(index);
+    load(source, index);
   }
 }
 
 // ---- adding links ----
 
-let resolving = false;
-
 /** Fills in missing titles one request at a time. */
-async function resolveTitles() {
-  if (resolving) return;
-  resolving = true;
+async function resolveTitles(source) {
+  if (source.resolving) return;
+  source.resolving = true;
   const tried = new Set();
   let track;
-  while ((track = queue.tracks.find((t) => !t.title && !tried.has(t.uid)))) {
+  while ((track = source.queue.tracks.find((t) => !t.title && !tried.has(t.uid)))) {
     tried.add(track.uid);
     try {
-      const info = await invoke("video_info", { id: track.id });
+      const info = await source.info(track);
       track.title = info.title;
       track.channel = info.channel;
+      track.art = info.art ?? "";
       render();
     } catch {
       // The title is filled from the player when the track is played.
     }
   }
-  resolving = false;
+  source.resolving = false;
 }
 
-function enqueue(tracks, { startAt = 0 } = {}) {
-  const wasEmpty = queue.tracks.length === 0;
-  const first = Q.add(queue, tracks);
-  if (wasEmpty) playAt(first + startAt);
+function enqueue(source, tracks, { startAt = 0 } = {}) {
+  const wasEmpty = source.queue.tracks.length === 0;
+  const first = Q.add(source.queue, tracks);
+  if (wasEmpty) playAt(source, first + startAt);
   else render();
-  resolveTitles();
+  resolveTitles(source);
 }
 
-async function addLink(text) {
+async function addYouTube(text) {
   const link = parseLink(text);
   if (!link) {
-    say("Không nhận ra link YouTube này", true);
+    say(parseSoundCloud(text) ? "Đây là link SoundCloud, hãy dán ở tab SoundCloud" : "Không nhận ra link YouTube này", true);
     return false;
   }
   if (link.type === "video") {
-    enqueue([{ id: link.id }]);
+    enqueue(sources.youtube, [{ id: link.id }]);
     say("Đã thêm vào hàng đợi");
     return true;
   }
@@ -186,11 +258,39 @@ async function addLink(text) {
   try {
     const ids = await playlistIds(link.id);
     const startAt = Math.max(ids.indexOf(link.videoId), 0);
-    enqueue(ids.map((id) => ({ id })), { startAt });
+    enqueue(sources.youtube, ids.map((id) => ({ id })), { startAt });
     say(`Đã thêm ${ids.length} bài`);
     return true;
   } catch (error) {
     say(error.message, true);
+    return false;
+  }
+}
+
+async function addSoundCloud(text) {
+  let link = parseSoundCloud(text);
+  if (!link) {
+    say(parseLink(text) ? "Đây là link YouTube, hãy dán ở tab YouTube" : "Không nhận ra link SoundCloud này", true);
+    return false;
+  }
+  try {
+    if (link.type === "short") {
+      say("Đang mở link rút gọn…");
+      link = parseSoundCloud(await invoke("soundcloud_resolve", { url: link.url }));
+      if (!link) throw new Error("Link rút gọn không dẫn tới bài hay playlist");
+    }
+    if (link.type === "track") {
+      enqueue(sources.soundcloud, [{ id: link.url }]);
+      say("Đã thêm vào hàng đợi");
+      return true;
+    }
+    say("Đang đọc playlist…");
+    const tracks = await setTracks(link.url);
+    enqueue(sources.soundcloud, tracks);
+    say(`Đã thêm ${tracks.length} bài`);
+    return true;
+  } catch (error) {
+    say(error.message ?? String(error), true);
     return false;
   }
 }
@@ -212,11 +312,10 @@ function iconButton(icon, text, onClick) {
   return el;
 }
 
-/** Thumbnail with title and channel, shared by the queue and the search results. */
-function media(element, id) {
+/** Cover with title and channel, shared by the queues and the search results. */
+function media(element) {
   element.classList.add("media");
   const image = document.createElement("img");
-  image.src = thumbnail(id);
   image.alt = "";
   image.loading = "lazy";
   const words = document.createElement("span");
@@ -225,68 +324,91 @@ function media(element, id) {
   const channel = document.createElement("small");
   words.append(title, channel);
   element.append(image, words);
-  return { element, title, channel };
+  return { element, image, title, channel };
 }
 
-function createRow(track) {
+function createRow(source, track) {
   const item = document.createElement("li");
+  const { queue } = source;
   const at = () => queue.tracks.indexOf(track);
 
   const pick = document.createElement("button");
   pick.type = "button";
   pick.className = "pick";
-  pick.addEventListener("click", () => playAt(at()));
-  const { title, channel } = media(pick, track.id);
+  pick.addEventListener("click", () => playAt(source, at()));
+  const { image, title, channel } = media(pick);
 
   const actions = document.createElement("span");
   actions.className = "actions";
   actions.append(
     iconButton("up", "Đưa lên", () => { Q.move(queue, at(), -1); render(); }),
     iconButton("down", "Đưa xuống", () => { Q.move(queue, at(), 1); render(); }),
-    iconButton("remove", "Xoá khỏi hàng đợi", () => removeAt(at())),
+    iconButton("remove", "Xoá khỏi hàng đợi", () => removeAt(source, at())),
   );
   item.append(pick, actions);
-  return { item, pick, title, channel };
+  return { item, pick, image, title, channel };
 }
 
-const rows = new WeakMap();
-
 // Rows are reused so that long playlists are not rebuilt on every player event.
-function renderQueue() {
+function renderQueue(source) {
+  const { queue, rows } = source;
   const items = queue.tracks.map((track, index) => {
     let row = rows.get(track);
-    if (!row) rows.set(track, (row = createRow(track)));
-    if (row.title.textContent !== label(track)) {
-      row.title.textContent = label(track);
-      describe(row.pick, `Phát ${label(track)}`);
+    if (!row) rows.set(track, (row = createRow(source, track)));
+    const name = label(source, track);
+    if (row.title.textContent !== name) {
+      row.title.textContent = name;
+      describe(row.pick, `Phát ${name}`);
     }
     if (row.channel.textContent !== track.channel) row.channel.textContent = track.channel;
+    const cover = source.image(track);
+    if (cover && row.image.getAttribute("src") !== cover) row.image.src = cover;
     row.item.toggleAttribute("aria-current", index === queue.current);
     return row.item;
   });
-  const list = $("queue");
+  const list = $(source.elements.list);
   const changed = list.children.length !== items.length || items.some((item, i) => list.children[i] !== item);
   if (changed) list.replaceChildren(...items);
+  $(source.elements.empty).hidden = queue.tracks.length > 0;
 }
 
-function removeAt(index) {
-  const wasPlaying = playing;
-  if (Q.remove(queue, index)) {
-    if (queue.current === null) return stop();
-    return load(queue.current, { autoplay: wasPlaying });
+function removeAt(source, index) {
+  const wasPlaying = source.playing;
+  if (Q.remove(source.queue, index)) {
+    if (source.queue.current === null) return stop(source);
+    return load(source, source.queue.current, { autoplay: wasPlaying });
   }
   render();
 }
 
 const REPEAT_LABEL = { off: "Lặp: tắt", all: "Lặp: tất cả", one: "Lặp: 1 bài" };
 
+function renderSections() {
+  const youtube = settings.source === "youtube";
+  for (const button of document.querySelectorAll("[data-source]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.source === settings.source));
+  }
+  $("yt-screen").hidden = !youtube;
+  $("sc-screen").hidden = youtube;
+  $("sc-placeholder").hidden = sources.soundcloud.queue.current !== null;
+  $("yt-tabs").hidden = !youtube;
+  for (const button of document.querySelectorAll("[data-tab]")) {
+    const selected = button.dataset.tab === youtubeTab;
+    button.setAttribute("aria-pressed", String(selected));
+    $(button.dataset.tab).hidden = !(youtube && selected);
+  }
+  $("sc-tab").hidden = youtube;
+}
+
 function render() {
+  const source = active();
+  const { queue } = source;
   const track = queue.tracks[queue.current];
-  $("now").textContent = track ? label(track) : "Chưa phát bài nào";
-  $("now").title = track ? label(track) : "";
+  $("now").textContent = track ? label(source, track) : "Chưa phát bài nào";
+  $("now").title = track ? label(source, track) : "";
   $("now-channel").textContent = track?.channel ?? "";
-  setIcon($("toggle"), playing ? "pause" : "play");
-  describe($("toggle"), playing ? "Tạm dừng" : "Phát");
+  setIcon($("toggle"), source.playing ? "pause" : "play");
+  describe($("toggle"), source.playing ? "Tạm dừng" : "Phát");
   $("shuffle").setAttribute("aria-pressed", String(queue.shuffle));
   setIcon($("repeat"), queue.repeat === "one" ? "repeatOne" : "repeat");
   describe($("repeat"), REPEAT_LABEL[queue.repeat]);
@@ -294,28 +416,49 @@ function render() {
   $("pin").setAttribute("aria-pressed", String(settings.alwaysOnTop));
   document.body.classList.toggle("compact", settings.compact);
   setIcon($("compact"), settings.compact ? "expand" : "shrink");
-  describe($("compact"), settings.compact ? "Phóng to video" : "Thu nhỏ video");
+  describe($("compact"), settings.compact ? "Phóng to trình phát" : "Thu nhỏ trình phát");
   $("compact").setAttribute("aria-pressed", String(settings.compact));
-  renderQueue();
-  $("empty").hidden = queue.tracks.length > 0;
+  renderSections();
+  renderQueue(source);
   $("key-state").textContent = hasApiKey ? "Đã lưu một API key" : "Chưa có API key";
   $("key-clear").hidden = !hasApiKey;
   persist();
 }
 
+/** Brings the source on screen to life, with its current track cued but not playing. */
+function activate(source) {
+  const { current } = source.queue;
+  if (!source.starting && current !== null) load(source, current, { autoplay: false });
+  else ensurePlayer(source);
+  resolveTitles(source);
+}
+
+function switchSource(name) {
+  if (settings.source === name) return;
+  const previous = active();
+  // The hidden player must stop: YouTube does not allow playback while it is out of sight.
+  previous.player?.pause();
+  previous.playing = false;
+  settings.source = name;
+  render();
+  activate(active());
+}
+
 // ---- search ----
 
 function resultRow(track) {
+  const youtube = sources.youtube;
   const item = document.createElement("li");
-  const info = media(document.createElement("div"), track.id);
+  const info = media(document.createElement("div"));
+  info.image.src = thumbnail(track.id);
   info.title.textContent = track.title;
   info.channel.textContent = track.channel;
   info.element.title = track.title;
   item.append(
     info.element,
-    iconButton("play", `Phát ngay ${track.title}`, () => playAt(Q.add(queue, [track]))),
+    iconButton("play", `Phát ngay ${track.title}`, () => playAt(youtube, Q.add(youtube.queue, [track]))),
     iconButton("add", `Thêm ${track.title} vào hàng đợi`, () => {
-      enqueue([track]);
+      enqueue(youtube, [track]);
       say("Đã thêm vào hàng đợi");
     }),
   );
@@ -359,20 +502,26 @@ async function saveKey(key) {
 
 for (const element of document.querySelectorAll("[data-icon]")) setIcon(element, element.dataset.icon);
 
-$("add").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const input = $("link");
-  if (await addLink(input.value)) input.value = "";
-});
+function onLinkForm(form, input, add) {
+  $(form).addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (await add($(input).value)) $(input).value = "";
+  });
+}
+onLinkForm("add", "link", addYouTube);
+onLinkForm("sc-add", "sc-link", addSoundCloud);
+
 $("toggle").addEventListener("click", togglePlay);
-$("next").addEventListener("click", () => skip());
-$("prev").addEventListener("click", back);
+$("next").addEventListener("click", () => skip(active()));
+$("prev").addEventListener("click", () => back(active()));
 $("shuffle").addEventListener("click", () => {
+  const { queue } = active();
   queue.shuffle = !queue.shuffle;
   queue.history = [];
   render();
 });
 $("repeat").addEventListener("click", () => {
+  const { queue } = active();
   queue.repeat = { off: "all", all: "one", one: "off" }[queue.repeat];
   render();
 });
@@ -382,7 +531,7 @@ $("compact").addEventListener("click", () => {
 });
 $("volume").addEventListener("input", (event) => {
   settings.volume = Number(event.target.value);
-  player?.setVolume(settings.volume);
+  for (const source of Object.values(sources)) source.player?.setVolume(settings.volume);
   persist();
 });
 $("search").addEventListener("submit", (event) => {
@@ -395,13 +544,13 @@ $("key-form").addEventListener("submit", async (event) => {
   if (await saveKey(input.value)) input.value = "";
 });
 $("key-clear").addEventListener("click", () => saveKey(""));
-for (const tab of document.querySelectorAll("[data-tab]")) {
-  tab.addEventListener("click", () => {
-    for (const other of document.querySelectorAll("[data-tab]")) {
-      const active = other === tab;
-      other.setAttribute("aria-pressed", String(active));
-      $(other.dataset.tab).hidden = !active;
-    }
+for (const button of document.querySelectorAll("[data-source]")) {
+  button.addEventListener("click", () => switchSource(button.dataset.source));
+}
+for (const button of document.querySelectorAll("[data-tab]")) {
+  button.addEventListener("click", () => {
+    youtubeTab = button.dataset.tab;
+    renderSections();
   });
 }
 $("pin").addEventListener("click", async () => {
@@ -415,14 +564,7 @@ async function start() {
   await restore();
   $("volume").value = settings.volume;
   render();
-  resolveTitles();
-  try {
-    player = await createPlayer($("player"), { onState, onError });
-    player.setVolume(settings.volume);
-    if (queue.current !== null) load(queue.current, { autoplay: false });
-  } catch (error) {
-    say(error.message, true);
-  }
+  activate(active());
 }
 
 start();

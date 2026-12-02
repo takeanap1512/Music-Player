@@ -13,14 +13,14 @@
         "label": "main",
         "title": "Music Player",
         "width": 360,
-        "height": 600,
+        "height": 648,
         "minWidth": 340,
-        "minHeight": 480,
+        "minHeight": 528,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-gpu"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; img-src 'self' data: https://*.ytimg.com; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self' https://www.youtube.com https://w.soundcloud.com; frame-src https://www.youtube.com https://w.soundcloud.com; img-src 'self' data: https://*.ytimg.com https://*.sndcdn.com; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {

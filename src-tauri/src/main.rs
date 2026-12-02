@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod settings;
+mod soundcloud;
 mod youtube;
 
 use serde::Serialize;
@@ -77,6 +78,22 @@ async fn search(
     youtube::search(&client, &key, query.trim()).await
 }
 
+#[tauri::command]
+async fn soundcloud_info(
+    client: State<'_, reqwest::Client>,
+    url: String,
+) -> Result<youtube::Track, String> {
+    soundcloud::track_info(&client, &url).await
+}
+
+#[tauri::command]
+async fn soundcloud_resolve(
+    client: State<'_, reqwest::Client>,
+    url: String,
+) -> Result<String, String> {
+    soundcloud::resolve_short(&client, &url).await
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(youtube::client())
@@ -98,7 +115,9 @@ fn main() {
             set_api_key,
             set_always_on_top,
             video_info,
-            search
+            search,
+            soundcloud_info,
+            soundcloud_resolve
         ])
         .run(tauri::generate_context!())
         .expect("error while running Music Player");
