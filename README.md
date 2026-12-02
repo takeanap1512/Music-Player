@@ -28,12 +28,14 @@ cd src-tauri
 cargo run
 ```
 
-Đóng gói bản phát hành (release):
+Build bản phát hành (release), không tạo bộ cài:
 
 ```powershell
 cargo install tauri-cli --version "^2"
-cargo tauri build
+cargo tauri build --no-bundle
 ```
+
+File chạy nằm ở `src-tauri/target/release/music-player.exe` (khoảng 3,9 MB). Với toolchain GNU, giữ `WebView2Loader.dll` trong cùng thư mục. Việc tạo bộ cài chưa được thử.
 
 ## Tạo khóa YouTube Data API v3
 
