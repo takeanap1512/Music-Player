@@ -1,6 +1,7 @@
 import { parseLink } from "./links.js";
 import * as Q from "./queue.js";
 import { createPlayer, playlistIds } from "./player.js";
+import { setIcon } from "./icons.js";
 
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
@@ -15,10 +16,15 @@ let errorStreak = 0;
 const thumbnail = (id) => `https://i.ytimg.com/vi/${id}/default.jpg`;
 const label = (track) => track.title || `Video ${track.id}`;
 
+let statusTimer;
+
+/** Shows a short message that goes away by itself. Messages ending in "…" stay until replaced. */
 function say(message, isError = false) {
   const status = $("status");
   status.textContent = message;
   status.classList.toggle("error", isError);
+  clearTimeout(statusTimer);
+  if (message && !message.endsWith("…")) statusTimer = setTimeout(() => say(""), isError ? 6000 : 3000);
 }
 
 // ---- persistence ----
@@ -108,7 +114,6 @@ function onState(state, states) {
   playing = state === states.PLAYING || state === states.BUFFERING;
   if (state === states.PLAYING) {
     errorStreak = 0;
-    say("");
     const track = queue.tracks[queue.current];
     const data = player.getVideoData?.();
     if (track && data?.video_id === track.id && data.title && !track.title) {
@@ -123,7 +128,7 @@ function onState(state, states) {
 function onError(code) {
   const track = queue.tracks[queue.current];
   const reason = code === 101 || code === 150 ? "chủ video không cho phát nhúng" : `lỗi ${code}`;
-  say(`Bỏ qua "${track ? label(track) : "video"}": ${reason}.`, true);
+  say(`Bỏ qua "${track ? label(track) : "video"}": ${reason}`, true);
   errorStreak += 1;
   // Give up once every track has failed in a row.
   if (errorStreak >= queue.tracks.length) return;
@@ -169,12 +174,12 @@ function enqueue(tracks, { startAt = 0 } = {}) {
 async function addLink(text) {
   const link = parseLink(text);
   if (!link) {
-    say("Không nhận ra link YouTube này.", true);
+    say("Không nhận ra link YouTube này", true);
     return false;
   }
   if (link.type === "video") {
     enqueue([{ id: link.id }]);
-    say("Đã thêm vào hàng đợi.");
+    say("Đã thêm vào hàng đợi");
     return true;
   }
   say("Đang đọc playlist…");
@@ -182,7 +187,7 @@ async function addLink(text) {
     const ids = await playlistIds(link.id);
     const startAt = Math.max(ids.indexOf(link.videoId), 0);
     enqueue(ids.map((id) => ({ id })), { startAt });
-    say(`Đã thêm ${ids.length} bài.`);
+    say(`Đã thêm ${ids.length} bài`);
     return true;
   } catch (error) {
     say(error.message, true);
@@ -192,38 +197,55 @@ async function addLink(text) {
 
 // ---- rendering ----
 
-function button(text, title, onClick) {
+function describe(element, text) {
+  element.title = text;
+  element.setAttribute("aria-label", text);
+}
+
+function iconButton(icon, text, onClick) {
   const el = document.createElement("button");
   el.type = "button";
-  el.textContent = text;
-  el.title = title;
-  el.setAttribute("aria-label", title);
+  el.className = "icon";
+  setIcon(el, icon);
+  describe(el, text);
   el.addEventListener("click", onClick);
   return el;
+}
+
+/** Thumbnail with title and channel, shared by the queue and the search results. */
+function media(element, id) {
+  element.classList.add("media");
+  const image = document.createElement("img");
+  image.src = thumbnail(id);
+  image.alt = "";
+  image.loading = "lazy";
+  const words = document.createElement("span");
+  words.className = "words";
+  const title = document.createElement("strong");
+  const channel = document.createElement("small");
+  words.append(title, channel);
+  element.append(image, words);
+  return { element, title, channel };
 }
 
 function createRow(track) {
   const item = document.createElement("li");
   const at = () => queue.tracks.indexOf(track);
 
-  const pick = button("", "Phát", () => playAt(at()));
+  const pick = document.createElement("button");
+  pick.type = "button";
   pick.className = "pick";
-  const image = document.createElement("img");
-  image.src = thumbnail(track.id);
-  image.alt = "";
-  image.loading = "lazy";
-  const text = document.createElement("span");
-  const title = document.createElement("strong");
-  const channel = document.createElement("small");
-  text.append(title, channel);
-  pick.append(image, text);
+  pick.addEventListener("click", () => playAt(at()));
+  const { title, channel } = media(pick, track.id);
 
-  item.append(
-    pick,
-    button("↑", "Đưa lên", () => { Q.move(queue, at(), -1); render(); }),
-    button("↓", "Đưa xuống", () => { Q.move(queue, at(), 1); render(); }),
-    button("✕", "Xoá khỏi hàng đợi", () => removeAt(at())),
+  const actions = document.createElement("span");
+  actions.className = "actions";
+  actions.append(
+    iconButton("up", "Đưa lên", () => { Q.move(queue, at(), -1); render(); }),
+    iconButton("down", "Đưa xuống", () => { Q.move(queue, at(), 1); render(); }),
+    iconButton("remove", "Xoá khỏi hàng đợi", () => removeAt(at())),
   );
+  item.append(pick, actions);
   return { item, pick, title, channel };
 }
 
@@ -236,8 +258,7 @@ function renderQueue() {
     if (!row) rows.set(track, (row = createRow(track)));
     if (row.title.textContent !== label(track)) {
       row.title.textContent = label(track);
-      row.pick.title = `Phát ${label(track)}`;
-      row.pick.setAttribute("aria-label", row.pick.title);
+      describe(row.pick, `Phát ${label(track)}`);
     }
     if (row.channel.textContent !== track.channel) row.channel.textContent = track.channel;
     row.item.toggleAttribute("aria-current", index === queue.current);
@@ -262,13 +283,18 @@ const REPEAT_LABEL = { off: "Lặp: tắt", all: "Lặp: tất cả", one: "Lặ
 function render() {
   const track = queue.tracks[queue.current];
   $("now").textContent = track ? label(track) : "Chưa phát bài nào";
-  $("toggle").textContent = playing ? "Tạm dừng" : "Phát";
+  $("now").title = track ? label(track) : "";
+  $("now-channel").textContent = track?.channel ?? "";
+  setIcon($("toggle"), playing ? "pause" : "play");
+  describe($("toggle"), playing ? "Tạm dừng" : "Phát");
   $("shuffle").setAttribute("aria-pressed", String(queue.shuffle));
-  $("repeat").textContent = REPEAT_LABEL[queue.repeat];
+  setIcon($("repeat"), queue.repeat === "one" ? "repeatOne" : "repeat");
+  describe($("repeat"), REPEAT_LABEL[queue.repeat]);
+  $("repeat").setAttribute("aria-pressed", String(queue.repeat !== "off"));
   $("pin").setAttribute("aria-pressed", String(settings.alwaysOnTop));
   renderQueue();
   $("empty").hidden = queue.tracks.length > 0;
-  $("key-state").textContent = hasApiKey ? "Đã lưu một API key trên máy này." : "Chưa có API key.";
+  $("key-state").textContent = hasApiKey ? "Đã lưu một API key" : "Chưa có API key";
   $("key-clear").hidden = !hasApiKey;
   persist();
 }
@@ -277,26 +303,16 @@ function render() {
 
 function resultRow(track) {
   const item = document.createElement("li");
-  const info = document.createElement("div");
-  info.className = "info";
-  const image = document.createElement("img");
-  image.src = thumbnail(track.id);
-  image.alt = "";
-  image.loading = "lazy";
-  const text = document.createElement("span");
-  const title = document.createElement("strong");
-  title.textContent = track.title;
-  title.title = track.title;
-  const channel = document.createElement("small");
-  channel.textContent = track.channel;
-  text.append(title, channel);
-  info.append(image, text);
+  const info = media(document.createElement("div"), track.id);
+  info.title.textContent = track.title;
+  info.channel.textContent = track.channel;
+  info.element.title = track.title;
   item.append(
-    info,
-    button("Phát", `Phát ngay ${track.title}`, () => playAt(Q.add(queue, [track]))),
-    button("Thêm", `Thêm ${track.title} vào hàng đợi`, () => {
+    info.element,
+    iconButton("play", `Phát ngay ${track.title}`, () => playAt(Q.add(queue, [track]))),
+    iconButton("add", `Thêm ${track.title} vào hàng đợi`, () => {
       enqueue([track]);
-      say("Đã thêm vào hàng đợi.");
+      say("Đã thêm vào hàng đợi");
     }),
   );
   return item;
@@ -313,7 +329,7 @@ async function runSearch(query) {
   try {
     const tracks = await invoke("search", { query });
     if (run !== searchRun) return;
-    note.textContent = tracks.length ? "" : "Không có kết quả.";
+    note.textContent = tracks.length ? "" : "Không có kết quả";
     $("results").replaceChildren(...tracks.map(resultRow));
   } catch (error) {
     if (run !== searchRun) return;
@@ -326,7 +342,7 @@ async function saveKey(key) {
   try {
     await invoke("set_api_key", { key });
     hasApiKey = key.trim() !== "";
-    say(hasApiKey ? "Đã lưu API key." : "Đã xoá API key.");
+    say(hasApiKey ? "Đã lưu API key" : "Đã xoá API key");
     render();
     return true;
   } catch (error) {
@@ -336,6 +352,8 @@ async function saveKey(key) {
 }
 
 // ---- wiring ----
+
+for (const element of document.querySelectorAll("[data-icon]")) setIcon(element, element.dataset.icon);
 
 $("add").addEventListener("submit", async (event) => {
   event.preventDefault();

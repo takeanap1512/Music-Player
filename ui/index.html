@@ -11,59 +11,67 @@
 <body>
   <div class="stage"><div id="player"></div></div>
 
-  <section class="controls">
-    <p id="now"></p>
-    <div class="row">
-      <button id="prev" type="button">Trước</button>
-      <button id="toggle" type="button">Phát</button>
-      <button id="next" type="button">Sau</button>
+  <section class="deck" aria-label="Điều khiển phát">
+    <div class="now">
+      <p id="now"></p>
+      <p id="now-channel"></p>
     </div>
-    <div class="row">
-      <button id="shuffle" type="button" aria-pressed="false">Trộn</button>
-      <button id="repeat" type="button">Lặp: tắt</button>
-      <button id="pin" type="button" aria-pressed="false">Ghim cửa sổ</button>
+    <div class="transport">
+      <button id="shuffle" class="icon" type="button" data-icon="shuffle" aria-pressed="false" aria-label="Trộn bài" title="Trộn bài"></button>
+      <button id="prev" class="icon" type="button" data-icon="previous" aria-label="Bài trước" title="Bài trước"></button>
+      <button id="toggle" class="play" type="button" data-icon="play" aria-label="Phát" title="Phát"></button>
+      <button id="next" class="icon" type="button" data-icon="next" aria-label="Bài sau" title="Bài sau"></button>
+      <button id="repeat" class="icon" type="button" data-icon="repeat" aria-pressed="false" aria-label="Lặp: tắt" title="Lặp: tắt"></button>
     </div>
-    <label class="row">Âm lượng <input id="volume" type="range" min="0" max="100"></label>
+    <div class="mix">
+      <span class="glyph" data-icon="volume"></span>
+      <input id="volume" type="range" min="0" max="100" aria-label="Âm lượng">
+      <button id="pin" class="icon" type="button" data-icon="pin" aria-pressed="false" aria-label="Luôn ở trên cùng" title="Luôn ở trên cùng"></button>
+    </div>
   </section>
 
-  <p id="status" role="status"></p>
-
-  <nav class="row">
+  <nav class="tabs">
     <button type="button" data-tab="queue-tab" aria-pressed="true">Hàng đợi</button>
     <button type="button" data-tab="search-tab" aria-pressed="false">Tìm kiếm</button>
     <button type="button" data-tab="settings-tab" aria-pressed="false">Cài đặt</button>
   </nav>
 
   <main>
-    <section id="queue-tab" class="tab">
-      <form id="add" class="row">
-        <input id="link" type="text" placeholder="Dán link video hoặc playlist" autocomplete="off" required>
+    <section id="queue-tab">
+      <form id="add" class="entry">
+        <input id="link" type="text" placeholder="Dán link video hoặc playlist" aria-label="Link video hoặc playlist" autocomplete="off" required>
         <button type="submit">Thêm</button>
       </form>
-      <p id="empty">Hàng đợi trống.</p>
+      <div id="empty" class="empty">
+        <p>Hàng đợi trống</p>
+        <p>Dán link YouTube ở trên hoặc tìm bài ở tab Tìm kiếm</p>
+      </div>
       <ol id="queue"></ol>
     </section>
 
-    <section id="search-tab" class="tab" hidden>
-      <form id="search" class="row">
-        <input id="query" type="search" placeholder="Tên bài hát, ca sĩ" autocomplete="off" required>
+    <section id="search-tab" hidden>
+      <form id="search" class="entry">
+        <input id="query" type="search" placeholder="Tên bài hát, ca sĩ" aria-label="Từ khoá tìm kiếm" autocomplete="off" required>
         <button type="submit">Tìm</button>
       </form>
-      <p id="search-note"></p>
+      <p id="search-note" class="note"></p>
       <ol id="results"></ol>
     </section>
 
-    <section id="settings-tab" class="tab" hidden>
+    <section id="settings-tab" hidden>
       <form id="key-form">
-        <label for="api-key">YouTube Data API key (chỉ cần cho tìm kiếm)</label>
-        <div class="row">
+        <label for="api-key">YouTube Data API key</label>
+        <p class="note">Chỉ cần cho tìm kiếm. Key được lưu trên máy này.</p>
+        <div class="entry">
           <input id="api-key" type="password" autocomplete="off" required>
           <button type="submit">Lưu key</button>
         </div>
       </form>
-      <p id="key-state"></p>
+      <p id="key-state" class="note"></p>
       <button id="key-clear" type="button" hidden>Xoá key</button>
     </section>
   </main>
+
+  <p id="status" role="status"></p>
 </body>
 </html>
