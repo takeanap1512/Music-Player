@@ -6,9 +6,35 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Music Player</title>
   <link rel="stylesheet" href="style.css">
+  <script src="app.js" type="module"></script>
 </head>
 <body>
-  <button id="pin" type="button" aria-pressed="false">Luôn ở trên cùng</button>
-  <script src="app.js" type="module"></script>
+  <div class="stage"><div id="player"></div></div>
+
+  <section class="controls">
+    <p id="now"></p>
+    <div class="row">
+      <button id="prev" type="button">Trước</button>
+      <button id="toggle" type="button">Phát</button>
+      <button id="next" type="button">Sau</button>
+    </div>
+    <div class="row">
+      <button id="shuffle" type="button" aria-pressed="false">Trộn</button>
+      <button id="repeat" type="button">Lặp: tắt</button>
+      <button id="pin" type="button" aria-pressed="false">Ghim cửa sổ</button>
+    </div>
+    <label class="row">Âm lượng <input id="volume" type="range" min="0" max="100"></label>
+  </section>
+
+  <p id="status" role="status"></p>
+
+  <main>
+    <form id="add" class="row">
+      <input id="link" type="text" placeholder="Dán link video hoặc playlist" autocomplete="off" required>
+      <button type="submit">Thêm</button>
+    </form>
+    <p id="empty">Hàng đợi trống.</p>
+    <ol id="queue"></ol>
+  </main>
 </body>
 </html>
