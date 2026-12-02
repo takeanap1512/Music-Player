@@ -92,6 +92,18 @@ button.play:hover { background: #f0b35a; }
 .glyph { display: grid; place-items: center; width: 32px; color: var(--muted); }
 #volume { flex: 1; min-width: 0; margin: 0; accent-color: var(--text-2); cursor: pointer; }
 
+.top { flex: none; }
+
+/* Compact: the video shrinks to the smallest size YouTube allows and the controls move beside it. */
+.compact .top { display: flex; border-bottom: 1px solid var(--line); }
+.compact .stage { width: 200px; height: 200px; }
+.compact .deck { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 8px; border: 0; }
+.compact .transport { flex-wrap: wrap; gap: 8px; }
+.compact #shuffle { order: 1; }
+.compact #repeat { order: 2; }
+.compact .glyph { display: none; }
+.compact .mix { gap: 4px; }
+
 /* ---- tabs ---- */
 
 .tabs {

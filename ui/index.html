@@ -9,6 +9,7 @@
   <script src="app.js" type="module"></script>
 </head>
 <body>
+  <div class="top">
   <div class="stage"><div id="player"></div></div>
 
   <section class="deck" aria-label="Điều khiển phát">
@@ -27,8 +28,10 @@
       <span class="glyph" data-icon="volume"></span>
       <input id="volume" type="range" min="0" max="100" aria-label="Âm lượng">
       <button id="pin" class="icon" type="button" data-icon="pin" aria-pressed="false" aria-label="Luôn ở trên cùng" title="Luôn ở trên cùng"></button>
+      <button id="compact" class="icon" type="button" data-icon="shrink" aria-pressed="false" aria-label="Thu nhỏ video" title="Thu nhỏ video"></button>
     </div>
   </section>
+  </div>
 
   <nav class="tabs">
     <button type="button" data-tab="queue-tab" aria-pressed="true">Hàng đợi</button>

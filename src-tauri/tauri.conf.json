@@ -14,9 +14,9 @@
         "title": "Music Player",
         "width": 360,
         "height": 600,
-        "minWidth": 320,
+        "minWidth": 340,
         "minHeight": 480,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required"
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-gpu"
       }
     ],
     "security": {

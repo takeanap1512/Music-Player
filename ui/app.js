@@ -292,6 +292,10 @@ function render() {
   describe($("repeat"), REPEAT_LABEL[queue.repeat]);
   $("repeat").setAttribute("aria-pressed", String(queue.repeat !== "off"));
   $("pin").setAttribute("aria-pressed", String(settings.alwaysOnTop));
+  document.body.classList.toggle("compact", settings.compact);
+  setIcon($("compact"), settings.compact ? "expand" : "shrink");
+  describe($("compact"), settings.compact ? "Phóng to video" : "Thu nhỏ video");
+  $("compact").setAttribute("aria-pressed", String(settings.compact));
   renderQueue();
   $("empty").hidden = queue.tracks.length > 0;
   $("key-state").textContent = hasApiKey ? "Đã lưu một API key" : "Chưa có API key";
@@ -370,6 +374,10 @@ $("shuffle").addEventListener("click", () => {
 });
 $("repeat").addEventListener("click", () => {
   queue.repeat = { off: "all", all: "one", one: "off" }[queue.repeat];
+  render();
+});
+$("compact").addEventListener("click", () => {
+  settings.compact = !settings.compact;
   render();
 });
 $("volume").addEventListener("input", (event) => {
