@@ -2,6 +2,7 @@
 
 mod audio;
 mod desktop;
+mod icons;
 mod links;
 mod lyrics;
 mod settings;
@@ -17,6 +18,7 @@ use global_hotkey::{
     hotkey::{Code, HotKey},
     GlobalHotKeyEvent, GlobalHotKeyManager,
 };
+use icons::Icon;
 use links::{parse_soundcloud, parse_youtube, SoundCloudLink, YouTubeLink};
 use lyrics::LyricsData;
 use reqwest::Client;
@@ -278,11 +280,21 @@ impl MusicApp {
         self.rt.spawn(async move {
             let res = match source {
                 Source::Youtube => match youtube::resolve_audio_stream(&http, &id).await {
-                    Ok(stream) => audio::fetch_audio_bytes(&http, &stream.url, false).await,
+                    Ok(stream) => {
+                        audio::fetch_audio_bytes(
+                            &http,
+                            &stream.url,
+                            false,
+                            stream.user_agent.as_deref(),
+                        )
+                        .await
+                    }
                     Err(e) => Err(e),
                 },
                 Source::Soundcloud => match soundcloud::resolve_audio_stream(&http, &id).await {
-                    Ok(stream) => audio::fetch_audio_bytes(&http, &stream.url, stream.is_hls).await,
+                    Ok(stream) => {
+                        audio::fetch_audio_bytes(&http, &stream.url, stream.is_hls, None).await
+                    }
                     Err(e) => Err(e),
                 },
             };
@@ -690,156 +702,19 @@ impl eframe::App for MusicApp {
         egui::Panel::left("sidebar")
             .resizable(false)
             .exact_size(if self.sidebar_open { 170.0 } else { 52.0 })
-            .show_inside(ui, |ui| {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui
-                        .button(if self.sidebar_open { "◀" } else { "▶" })
-                        .on_hover_text("Thu gọn/Mở rộng")
-                        .clicked()
-                    {
-                        self.sidebar_open = !self.sidebar_open;
-                    }
-                    if self.sidebar_open {
-                        ui.strong("Music Player");
-                    }
-                });
-                ui.separator();
-
-                if self.sidebar_open {
-                    ui.label(egui::RichText::new("NGUỒN NHẠC").small().weak());
-                }
-                let is_yt = self.settings.player.source == Source::Youtube;
-                if ui
-                    .selectable_label(is_yt, if self.sidebar_open { "🎵 YouTube Music" } else { "🎵" })
-                    .clicked()
-                {
-                    if !is_yt {
-                        if let Some(ref audio) = self.audio {
-                            audio.pause();
-                        }
-                        self.settings.player.source = Source::Youtube;
-                        self.save_settings();
-                    }
-                }
-                if ui
-                    .selectable_label(
-                        !is_yt,
-                        if self.sidebar_open { "☁ SoundCloud" } else { "☁" },
-                    )
-                    .clicked()
-                {
-                    if is_yt {
-                        if let Some(ref audio) = self.audio {
-                            audio.pause();
-                        }
-                        self.settings.player.source = Source::Soundcloud;
-                        if self.tab == NavTab::Search {
-                            self.tab = NavTab::Queue;
-                        }
-                        self.save_settings();
-                    }
-                }
-
-                ui.add_space(8.0);
-                ui.separator();
-                if self.sidebar_open {
-                    ui.label(egui::RichText::new("CHỨC NĂNG").small().weak());
-                }
-                if ui
-                    .selectable_label(
-                        self.tab == NavTab::Queue,
-                        if self.sidebar_open { "📃 Hàng đợi" } else { "📃" },
-                    )
-                    .clicked()
-                {
-                    self.tab = NavTab::Queue;
-                }
-                if is_yt
-                    && ui
-                        .selectable_label(
-                            self.tab == NavTab::Search,
-                            if self.sidebar_open { "🔍 Tìm kiếm" } else { "🔍" },
-                        )
-                        .clicked()
-                {
-                    self.tab = NavTab::Search;
-                }
-                if ui
-                    .selectable_label(
-                        self.tab == NavTab::Lyrics,
-                        if self.sidebar_open { "🎤 Lời bài hát" } else { "🎤" },
-                    )
-                    .clicked()
-                {
-                    self.tab = NavTab::Lyrics;
-                }
-                if ui
-                    .selectable_label(
-                        self.tab == NavTab::Settings,
-                        if self.sidebar_open { "⚙ Cài đặt" } else { "⚙" },
-                    )
-                    .clicked()
-                {
-                    self.tab = NavTab::Settings;
-                }
-
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    ui.add_space(6.0);
-                    if ui
-                        .button(if self.sidebar_open {
-                            "🗗 Mini Player"
-                        } else {
-                            "🗗"
-                        })
-                        .clicked()
-                    {
-                        self.settings.player.compact = true;
-                        self.save_settings();
-                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
-                            340.0, 140.0,
-                        )));
-                    }
-                    let pin_label = if self.settings.player.always_on_top {
-                        if self.sidebar_open { "📌 Đang ghim" } else { "📌" }
-                    } else if self.sidebar_open {
-                        "📍 Ghim cửa sổ"
-                    } else {
-                        "📍"
-                    };
-                    if ui
-                        .selectable_label(self.settings.player.always_on_top, pin_label)
-                        .clicked()
-                    {
-                        self.settings.player.always_on_top = !self.settings.player.always_on_top;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(
-                            if self.settings.player.always_on_top {
-                                egui::WindowLevel::AlwaysOnTop
-                            } else {
-                                egui::WindowLevel::Normal
-                            },
-                        ));
-                        self.save_settings();
-                    }
-                });
-            });
+            .show(ui, |ui| self.render_sidebar(&ctx, ui));
 
         // Bottom Now Playing bar (no videoplayer!)
         egui::Panel::bottom("player_bar")
             .exact_size(86.0)
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 self.render_bottom_bar(&ctx, ui);
             });
 
         // Main content area
         egui::CentralPanel::default().show(ui, |ui| {
             if !self.status_msg.is_empty() {
-                let color = if self.status_is_error {
-                    egui::Color32::from_rgb(242, 119, 123)
-                } else {
-                    egui::Color32::from_rgb(232, 163, 61)
-                };
-                ui.colored_label(color, &self.status_msg);
+                self.status_label(ui);
                 ui.add_space(4.0);
             }
 
@@ -854,184 +729,265 @@ impl eframe::App for MusicApp {
 }
 
 impl MusicApp {
+    fn render_sidebar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let open = self.sidebar_open;
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let icon = if open {
+                Icon::ChevronLeft
+            } else {
+                Icon::ChevronRight
+            };
+            if icons::button(ui, icon, 30.0, false, "Thu gọn/Mở rộng").clicked() {
+                self.sidebar_open = !self.sidebar_open;
+            }
+            if open {
+                ui.strong("Music Player");
+            }
+        });
+        ui.separator();
+
+        if open {
+            ui.label(egui::RichText::new("Nguồn nhạc").small().weak());
+        }
+        let is_yt = self.settings.player.source == Source::Youtube;
+        if icons::nav_item(ui, Icon::Music, "YouTube Music", is_yt, open).clicked() {
+            self.switch_source(Source::Youtube);
+        }
+        if icons::nav_item(ui, Icon::Cloud, "SoundCloud", !is_yt, open).clicked() {
+            self.switch_source(Source::Soundcloud);
+        }
+
+        ui.add_space(8.0);
+        ui.separator();
+        if open {
+            ui.label(egui::RichText::new("Chức năng").small().weak());
+        }
+        let tabs = [
+            (NavTab::Queue, Icon::Queue, "Hàng đợi"),
+            (NavTab::Search, Icon::Search, "Tìm kiếm"),
+            (NavTab::Lyrics, Icon::Mic, "Lời bài hát"),
+            (NavTab::Settings, Icon::Gear, "Cài đặt"),
+        ];
+        for (tab, icon, label) in tabs {
+            // Search is only available for YouTube Music.
+            if tab == NavTab::Search && self.settings.player.source != Source::Youtube {
+                continue;
+            }
+            if icons::nav_item(ui, icon, label, self.tab == tab, open).clicked() {
+                self.tab = tab;
+            }
+        }
+
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+            ui.add_space(6.0);
+            if icons::nav_item(ui, Icon::MiniPlayer, "Mini Player", false, open).clicked() {
+                self.set_compact(ctx, true);
+            }
+            let pinned = self.settings.player.always_on_top;
+            let label = if pinned { "Đang ghim" } else { "Ghim cửa sổ" };
+            if icons::nav_item(ui, Icon::Pin, label, pinned, open).clicked() {
+                self.settings.player.always_on_top = !pinned;
+                ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(if pinned {
+                    egui::WindowLevel::Normal
+                } else {
+                    egui::WindowLevel::AlwaysOnTop
+                }));
+                self.save_settings();
+            }
+        });
+    }
+
+    fn switch_source(&mut self, source: Source) {
+        if self.settings.player.source == source {
+            return;
+        }
+        if let Some(ref audio) = self.audio {
+            audio.pause();
+        }
+        self.settings.player.source = source;
+        if source == Source::Soundcloud && self.tab == NavTab::Search {
+            self.tab = NavTab::Queue;
+        }
+        self.save_settings();
+    }
+
+    fn set_compact(&mut self, ctx: &egui::Context, compact: bool) {
+        self.settings.player.compact = compact;
+        self.save_settings();
+        let size = if compact {
+            egui::vec2(340.0, 140.0)
+        } else {
+            egui::vec2(780.0, 560.0)
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+    }
+
+    fn is_idle(&self) -> bool {
+        self.audio
+            .as_ref()
+            .is_none_or(|a| a.is_paused() || a.is_empty())
+    }
+
+    fn status_label(&self, ui: &mut egui::Ui) {
+        let color = if self.status_is_error {
+            egui::Color32::from_rgb(242, 119, 123)
+        } else {
+            egui::Color32::from_rgb(232, 163, 61)
+        };
+        let text = egui::RichText::new(&self.status_msg).color(color);
+        // Truncated labels show the full text on hover.
+        ui.add(egui::Label::new(text).truncate());
+    }
+
+    fn transport_buttons(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        if icons::button(ui, Icon::Prev, 30.0, false, "Bài trước").clicked() {
+            self.skip_prev(ctx);
+        }
+        let (icon, hint) = if self.is_idle() {
+            (Icon::Play, "Phát")
+        } else {
+            (Icon::Pause, "Tạm dừng")
+        };
+        if icons::button(ui, icon, 34.0, true, hint).clicked() {
+            self.toggle_play(ctx);
+        }
+        if icons::button(ui, Icon::Next, 30.0, false, "Bài tiếp theo").clicked() {
+            self.skip_next(ctx, false);
+        }
+    }
+
+    fn volume_slider(&mut self, ui: &mut egui::Ui) {
+        let mut vol = self.settings.player.volume as f32;
+        let resp = ui
+            .add(egui::Slider::new(&mut vol, 0.0..=100.0).show_value(false))
+            .on_hover_text(format!("Âm lượng {}%", self.settings.player.volume));
+        if resp.changed() {
+            self.settings.player.volume = vol as u8;
+            if let Some(ref audio) = self.audio {
+                audio.set_volume(self.settings.player.volume);
+            }
+            self.save_settings();
+        }
+    }
+
     fn render_mini_player(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         egui::CentralPanel::default().show(ui, |ui| {
-            let q = self.active_queue();
-            let current = q.current_track().cloned();
+            let current = self.active_queue().current_track().cloned();
             ui.horizontal(|ui| {
                 if let Some(ref t) = current {
-                    if !t.art.is_empty() {
-                        ui.add(
-                            egui::Image::new(&t.art)
-                                .fit_to_exact_size(egui::vec2(48.0, 48.0))
-                                .corner_radius(6.0),
-                        );
-                    }
+                    cover(ui, &t.art, 48.0);
                 }
-                ui.vertical(|ui| {
-                    let title = current
-                        .as_ref()
-                        .map(|t| {
-                            if t.title.is_empty() {
-                                t.id.as_str()
-                            } else {
-                                t.title.as_str()
-                            }
-                        })
-                        .unwrap_or("Chưa phát bài nào");
-                    ui.add(egui::Label::new(egui::RichText::new(title).strong()).truncate());
-                    if let Some(ref t) = current {
-                        ui.add(
-                            egui::Label::new(egui::RichText::new(&t.channel).small().weak())
-                                .truncate(),
-                        );
-                    }
-                });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("⬜").on_hover_text("Mở rộng").clicked() {
-                        self.settings.player.compact = false;
-                        self.save_settings();
-                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
-                            780.0, 560.0,
-                        )));
+                    if icons::button(ui, Icon::Expand, 28.0, false, "Mở rộng").clicked() {
+                        self.set_compact(ctx, false);
                     }
+                    ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                        track_labels(ui, current.as_ref());
+                    });
                 });
             });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button("⏮").clicked() {
-                    self.skip_prev(ctx);
-                }
-                let paused = self.audio.as_ref().is_none_or(|a| a.is_paused() || a.is_empty());
-                if ui.button(if paused { "▶" } else { "⏸" }).clicked() {
-                    self.toggle_play(ctx);
-                }
-                if ui.button("⏭").clicked() {
-                    self.skip_next(ctx, false);
-                }
-                let mut vol = self.settings.player.volume as f32;
-                if ui
-                    .add(egui::Slider::new(&mut vol, 0.0..=100.0).show_value(false))
-                    .changed()
-                {
-                    self.settings.player.volume = vol as u8;
-                    if let Some(ref audio) = self.audio {
-                        audio.set_volume(self.settings.player.volume);
-                    }
-                    self.save_settings();
-                }
+                self.transport_buttons(ctx, ui);
+                ui.add_space(6.0);
+                ui.spacing_mut().slider_width = (ui.available_width() - 16.0).max(40.0);
+                self.volume_slider(ui);
             });
+            if !self.status_msg.is_empty() {
+                self.status_label(ui);
+            }
         });
     }
 
     fn render_bottom_bar(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        let q = self.active_queue();
-        let current = q.current_track().cloned();
-        ui.add_space(4.0);
-        ui.columns(3, |cols| {
-            // Left: Cover art + Title + Artist
-            cols[0].horizontal(|ui| {
-                if let Some(ref t) = current {
-                    if !t.art.is_empty() {
-                        ui.add(
-                            egui::Image::new(&t.art)
-                                .fit_to_exact_size(egui::vec2(52.0, 52.0))
-                                .corner_radius(6.0),
-                        );
-                    }
-                }
-                ui.vertical(|ui| {
-                    let title = current
-                        .as_ref()
-                        .map(|t| {
-                            if t.title.is_empty() {
-                                t.id.as_str()
-                            } else {
-                                t.title.as_str()
-                            }
-                        })
-                        .unwrap_or("Chưa phát bài nào");
-                    ui.add(egui::Label::new(egui::RichText::new(title).strong()).truncate());
-                    if let Some(ref t) = current {
-                        ui.add(
-                            egui::Label::new(egui::RichText::new(&t.channel).small().weak())
-                                .truncate(),
-                        );
-                    }
-                });
+        let current = self.active_queue().current_track().cloned();
+        let full = ui.available_rect_before_wrap();
+        let side = (full.width() * 0.28).clamp(110.0, 260.0);
+        let volume_w = side.min(150.0);
+        let gap = 8.0;
+
+        let left = egui::Rect::from_min_size(full.min, egui::vec2(side, full.height()));
+        let right = egui::Rect::from_min_max(
+            egui::pos2(full.right() - volume_w, full.top()),
+            full.max,
+        );
+        let center = egui::Rect::from_min_max(
+            egui::pos2(left.right() + gap, full.top()),
+            egui::pos2(right.left() - gap, full.bottom()),
+        );
+        let row = egui::Layout::left_to_right(egui::Align::Center);
+
+        // Left: cover art, title, artist
+        ui.scope_builder(egui::UiBuilder::new().max_rect(left).layout(row), |ui| {
+            ui.set_clip_rect(left.intersect(ui.clip_rect()));
+            if let Some(ref t) = current {
+                cover(ui, &t.art, 52.0);
+            }
+            ui.vertical(|ui| {
+                ui.add_space((full.height() - 36.0).max(0.0) / 2.0);
+                track_labels(ui, current.as_ref());
             });
+        });
 
-            // Center: Transport + Seekbar
-            cols[1].vertical_centered(|ui| {
-                ui.horizontal(|ui| {
-                    let mut q_mut = self.active_queue();
-                    if ui
-                        .selectable_label(q_mut.shuffle, "🔀")
-                        .on_hover_text("Trộn bài")
-                        .clicked()
-                    {
-                        q_mut.shuffle = !q_mut.shuffle;
-                        self.set_active_queue(q_mut);
-                    }
-                    if ui.button("⏮").clicked() {
-                        self.skip_prev(ctx);
-                    }
-                    let paused = self
-                        .audio
-                        .as_ref()
-                        .is_none_or(|a| a.is_paused() || a.is_empty());
-                    if ui.button(if paused { " ▶ " } else { " ⏸ " }).clicked() {
-                        self.toggle_play(ctx);
-                    }
-                    if ui.button("⏭").clicked() {
-                        self.skip_next(ctx, false);
-                    }
-                    let mut q_rep = self.active_queue();
-                    if ui
-                        .selectable_label(q_rep.repeat != settings::Repeat::Off, "🔁")
-                        .on_hover_text(q_rep.repeat.label())
-                        .clicked()
-                    {
-                        q_rep.repeat = q_rep.repeat.cycle();
-                        self.set_active_queue(q_rep);
-                    }
-                });
-
-                if let Some(ref audio) = self.audio {
-                    if let Some(total) = audio.total_duration() {
-                        let total_s = total.as_secs_f32().max(1.0);
-                        let mut pos_s = audio.position().as_secs_f32().min(total_s);
-                        let time_text = format!(
-                            "{} / {}",
-                            fmt_time(pos_s as u64),
-                            fmt_time(total_s as u64)
-                        );
-                        let slider = ui.add(
-                            egui::Slider::new(&mut pos_s, 0.0..=total_s)
-                                .show_value(false)
-                                .text(time_text),
-                        );
-                        if slider.changed() {
-                            let _ = audio.try_seek(Duration::from_secs_f32(pos_s));
-                        }
-                    }
+        // Center: transport buttons above the seek bar
+        ui.scope_builder(egui::UiBuilder::new().max_rect(center), |ui| {
+            ui.add_space((full.height() - 62.0).max(0.0) / 2.0);
+            ui.horizontal(|ui| {
+                // shuffle + prev + play + next + repeat, with spacing
+                let buttons = 30.0 * 4.0 + 34.0 + ui.spacing().item_spacing.x * 4.0;
+                ui.add_space((center.width() - buttons).max(0.0) / 2.0);
+                let mut q = self.active_queue();
+                if icons::button(ui, Icon::Shuffle, 30.0, q.shuffle, "Trộn bài").clicked() {
+                    q.shuffle = !q.shuffle;
+                    self.set_active_queue(q);
+                }
+                self.transport_buttons(ctx, ui);
+                let mut q = self.active_queue();
+                let icon = if q.repeat == settings::Repeat::One {
+                    Icon::RepeatOne
+                } else {
+                    Icon::Repeat
+                };
+                let on = q.repeat != settings::Repeat::Off;
+                if icons::button(ui, icon, 30.0, on, q.repeat.label()).clicked() {
+                    q.repeat = q.repeat.cycle();
+                    self.set_active_queue(q);
                 }
             });
 
-            // Right: Volume
-            cols[2].with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut vol = self.settings.player.volume as f32;
-                if ui
-                    .add(egui::Slider::new(&mut vol, 0.0..=100.0).text("🔊"))
-                    .changed()
-                {
-                    self.settings.player.volume = vol as u8;
+            let total = self
+                .audio
+                .as_ref()
+                .filter(|a| !a.is_empty())
+                .and_then(|a| a.total_duration());
+            let total_s = total.map_or(0.0, |t| t.as_secs_f32());
+            let mut pos_s = match (&self.audio, total) {
+                (Some(a), Some(_)) => a.position().as_secs_f32().min(total_s),
+                _ => 0.0,
+            };
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(fmt_time(pos_s as u64)).small().weak());
+                ui.spacing_mut().slider_width = (ui.available_width() - 52.0).max(40.0);
+                let slider = ui.add_enabled(
+                    total.is_some(),
+                    egui::Slider::new(&mut pos_s, 0.0..=total_s.max(1.0)).show_value(false),
+                );
+                if slider.changed() {
                     if let Some(ref audio) = self.audio {
-                        audio.set_volume(self.settings.player.volume);
+                        let _ = audio.try_seek(Duration::from_secs_f32(pos_s));
                     }
-                    self.save_settings();
                 }
+                ui.label(egui::RichText::new(fmt_time(total_s as u64)).small().weak());
             });
+        });
+
+        // Right: volume
+        let rtl = egui::Layout::right_to_left(egui::Align::Center);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(right).layout(rtl), |ui| {
+            ui.spacing_mut().slider_width = (volume_w - 44.0).max(40.0);
+            self.volume_slider(ui);
+            icons::button(ui, Icon::Volume, 24.0, false, "Âm lượng");
         });
     }
 
@@ -1065,44 +1021,45 @@ impl MusicApp {
         let mut move_req = None;
         let mut remove_req = None;
 
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for (i, track) in q.queue.iter().enumerate() {
-                let is_cur = q.current == Some(i);
-                ui.horizontal(|ui| {
-                    if !track.art.is_empty() {
-                        ui.add(
-                            egui::Image::new(&track.art)
-                                .fit_to_exact_size(egui::vec2(40.0, 40.0))
-                                .corner_radius(4.0),
-                        );
-                    }
-                    let label_text = if track.title.is_empty() {
-                        track.id.clone()
-                    } else if track.channel.is_empty() {
-                        track.title.clone()
-                    } else {
-                        format!("{} — {}", track.title, track.channel)
-                    };
-                    if ui
-                        .selectable_label(is_cur, label_text)
-                        .clicked()
-                    {
-                        play_req = Some(i);
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("✕").clicked() {
-                            remove_req = Some(i);
-                        }
-                        if ui.small_button("↓").clicked() {
-                            move_req = Some((i, 1));
-                        }
-                        if ui.small_button("↑").clicked() {
-                            move_req = Some((i, -1));
-                        }
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                for (i, track) in q.queue.iter().enumerate() {
+                    let is_cur = q.current == Some(i);
+                    ui.horizontal(|ui| {
+                        cover(ui, &track.art, 40.0);
+                        // Buttons are laid out first so the title only gets what is left.
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add_space(8.0);
+                            if icons::button(ui, Icon::Close, 26.0, false, "Xóa").clicked() {
+                                remove_req = Some(i);
+                            }
+                            if icons::button(ui, Icon::Down, 26.0, false, "Xuống").clicked() {
+                                move_req = Some((i, 1));
+                            }
+                            if icons::button(ui, Icon::Up, 26.0, false, "Lên").clicked() {
+                                move_req = Some((i, -1));
+                            }
+                            let label_text = if track.title.is_empty() {
+                                track.id.clone()
+                            } else if track.channel.is_empty() {
+                                track.title.clone()
+                            } else {
+                                format!("{} — {}", track.title, track.channel)
+                            };
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                if ui
+                                    .add(egui::Button::selectable(is_cur, label_text).truncate())
+                                    .clicked()
+                                {
+                                    play_req = Some(i);
+                                }
+                            });
+                        });
                     });
-                });
-            }
-        });
+                }
+            });
 
         if let Some(idx) = play_req {
             self.play_index(ctx, idx);
@@ -1146,32 +1103,30 @@ impl MusicApp {
         let mut play_now = None;
         let mut add_queue = None;
 
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for track in &self.search_results {
-                ui.horizontal(|ui| {
-                    if !track.art.is_empty() {
-                        ui.add(
-                            egui::Image::new(&track.art)
-                                .fit_to_exact_size(egui::vec2(40.0, 40.0))
-                                .corner_radius(4.0),
-                        );
-                    }
-                    ui.vertical(|ui| {
-                        ui.strong(&track.title);
-                        ui.small(&track.channel);
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for track in &self.search_results {
+                    ui.horizontal(|ui| {
+                        cover(ui, &track.art, 40.0);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add_space(8.0);
+                            if icons::button(ui, Icon::Plus, 28.0, false, "Thêm vào hàng đợi")
+                                .clicked()
+                            {
+                                add_queue = Some(track.clone());
+                            }
+                            if icons::button(ui, Icon::Play, 28.0, false, "Phát ngay").clicked() {
+                                play_now = Some(track.clone());
+                            }
+                            ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                                track_labels(ui, Some(track));
+                            });
+                        });
                     });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("➕").on_hover_text("Thêm vào hàng đợi").clicked() {
-                            add_queue = Some(track.clone());
-                        }
-                        if ui.button("▶").on_hover_text("Phát ngay").clicked() {
-                            play_now = Some(track.clone());
-                        }
-                    });
-                });
-                ui.separator();
-            }
-        });
+                    ui.separator();
+                }
+            });
 
         if let Some(track) = play_now {
             let mut q = self.active_queue();
@@ -1386,6 +1341,32 @@ impl MusicApp {
                     .weak(),
             );
         });
+    }
+}
+
+/// Square thumbnail; keeps the row aligned when a track has no artwork.
+fn cover(ui: &mut egui::Ui, art: &str, size: f32) {
+    if art.is_empty() {
+        ui.allocate_space(egui::vec2(size, size));
+    } else {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+        egui::Image::new(art)
+            .maintain_aspect_ratio(false)
+            .corner_radius(6.0)
+            .paint_at(ui, rect);
+    }
+}
+
+/// Title over artist, each cut off with an ellipsis when too long.
+fn track_labels(ui: &mut egui::Ui, track: Option<&Track>) {
+    let title = match track {
+        Some(t) if t.title.is_empty() => t.id.as_str(),
+        Some(t) => t.title.as_str(),
+        None => "Chưa phát bài nào",
+    };
+    ui.add(egui::Label::new(egui::RichText::new(title).strong()).truncate());
+    if let Some(t) = track {
+        ui.add(egui::Label::new(egui::RichText::new(&t.channel).small().weak()).truncate());
     }
 }
 

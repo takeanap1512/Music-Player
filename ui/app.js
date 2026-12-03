@@ -29,17 +29,15 @@ function createSource(options) {
 
 const sources = {
   youtube: createSource({
-    elements: { list: "queue", empty: "empty" },
+    elements: { list: "queue", empty: "empty", clear: "clear" },
     create: (events) => createPlayer($("player"), events),
     info: (track) => invoke("video_info", { id: track.id }),
-    image: (track) => thumbnail(track.id),
     fallbackName: (track) => `Video ${track.id}`,
   }),
   soundcloud: createSource({
-    elements: { list: "sc-queue", empty: "sc-empty" },
+    elements: { list: "sc-queue", empty: "sc-empty", clear: "sc-clear" },
     create: async (events) => createSoundCloud($("sc-widget"), events),
     info: (track) => invoke("soundcloud_info", { url: track.id }),
-    image: (track) => track.art,
     // The last part of a permalink is a readable slug; set entries may only have a number.
     fallbackName: (track) => `Bài ${decodeURIComponent(track.id.split("/").filter(Boolean).pop())}`,
   }),
@@ -255,15 +253,27 @@ async function addYouTube(text) {
     return true;
   }
   say("Đang đọc playlist…");
+  // "RD..." lists are generated mixes, so their contents can differ between requests.
+  const mix = link.id.startsWith("RD") && link.videoId;
   try {
-    const ids = await playlistIds(link.id);
+    let ids = await playlistIds(link.id);
+    if (mix) {
+      // Start the queue at the linked video; whatever the list put before it goes to the end.
+      const at = ids.indexOf(link.videoId);
+      ids = at < 0 ? [link.videoId, ...ids] : [...ids.slice(at), ...ids.slice(0, at)];
+    }
     const startAt = Math.max(ids.indexOf(link.videoId), 0);
     enqueue(sources.youtube, ids.map((id) => ({ id })), { startAt });
     say(`Đã thêm ${ids.length} bài`);
     return true;
   } catch (error) {
-    say(error.message, true);
-    return false;
+    if (!mix) {
+      say(error.message, true);
+      return false;
+    }
+    enqueue(sources.youtube, [{ id: link.videoId }]);
+    say("Không đọc được Mix, chỉ thêm video trong link", true);
+    return true;
   }
 }
 
@@ -312,17 +322,23 @@ function iconButton(icon, text, onClick) {
   return el;
 }
 
-/** Cover with title and channel, shared by the queues and the search results. */
-function media(element) {
-  element.classList.add("media");
-  const image = document.createElement("img");
-  image.alt = "";
-  image.loading = "lazy";
+/** Title over channel, shared by the queues and the search results. */
+function wording() {
   const words = document.createElement("span");
   words.className = "words";
   const title = document.createElement("strong");
   const channel = document.createElement("small");
   words.append(title, channel);
+  return { words, title, channel };
+}
+
+/** Cover with title and channel, for search results. */
+function media(element) {
+  element.classList.add("media");
+  const image = document.createElement("img");
+  image.alt = "";
+  image.loading = "lazy";
+  const { words, title, channel } = wording();
   element.append(image, words);
   return { element, image, title, channel };
 }
@@ -336,7 +352,11 @@ function createRow(source, track) {
   pick.type = "button";
   pick.className = "pick";
   pick.addEventListener("click", () => playAt(source, at()));
-  const { image, title, channel } = media(pick);
+  pick.classList.add("media");
+  const number = document.createElement("span");
+  number.className = "index";
+  const { words, title, channel } = wording();
+  pick.append(number, words);
 
   const actions = document.createElement("span");
   actions.className = "actions";
@@ -346,7 +366,7 @@ function createRow(source, track) {
     iconButton("remove", "Xoá khỏi hàng đợi", () => removeAt(source, at())),
   );
   item.append(pick, actions);
-  return { item, pick, image, title, channel };
+  return { item, pick, number, title, channel };
 }
 
 // Rows are reused so that long playlists are not rebuilt on every player event.
@@ -361,8 +381,8 @@ function renderQueue(source) {
       describe(row.pick, `Phát ${name}`);
     }
     if (row.channel.textContent !== track.channel) row.channel.textContent = track.channel;
-    const cover = source.image(track);
-    if (cover && row.image.getAttribute("src") !== cover) row.image.src = cover;
+    const position = String(index + 1).padStart(2, "0");
+    if (row.number.textContent !== position) row.number.textContent = position;
     row.item.toggleAttribute("aria-current", index === queue.current);
     return row.item;
   });
@@ -370,6 +390,13 @@ function renderQueue(source) {
   const changed = list.children.length !== items.length || items.some((item, i) => list.children[i] !== item);
   if (changed) list.replaceChildren(...items);
   $(source.elements.empty).hidden = queue.tracks.length > 0;
+  $(source.elements.clear).hidden = queue.tracks.length === 0;
+}
+
+function clearQueue(source) {
+  Q.clear(source.queue);
+  source.errorStreak = 0;
+  stop(source);
 }
 
 function removeAt(source, index) {
@@ -498,6 +525,45 @@ async function saveKey(key) {
   }
 }
 
+// ---- seek scale ----
+
+let seeking = false;
+let duration = 0;
+
+function clock(seconds) {
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+function showPosition(ratio) {
+  $("scale").style.setProperty("--at", `${ratio * 100}%`);
+  $("elapsed").textContent = clock(ratio * duration);
+}
+
+async function followPlayback() {
+  const source = active();
+  const track = source.queue.tracks[source.queue.current];
+  const at = track && source.player ? await source.player.progress() : null;
+  // The user may be dragging, or may have changed track or source while the player answered.
+  if (seeking || source !== active() || track !== source.queue.tracks[source.queue.current]) return;
+  duration = at?.duration > 0 ? at.duration : 0;
+  const ratio = duration ? Math.min(at.time / duration, 1) : 0;
+  $("seek").disabled = !duration;
+  $("seek").value = Math.round(ratio * 1000);
+  $("total").textContent = clock(duration);
+  showPosition(ratio);
+}
+
+$("seek").addEventListener("input", (event) => {
+  seeking = true;
+  showPosition(event.target.value / 1000);
+});
+$("seek").addEventListener("change", (event) => {
+  active().player?.seek((event.target.value / 1000) * duration);
+  seeking = false;
+});
+setInterval(followPlayback, 500);
+
 // ---- wiring ----
 
 for (const element of document.querySelectorAll("[data-icon]")) setIcon(element, element.dataset.icon);
@@ -510,6 +576,30 @@ function onLinkForm(form, input, add) {
 }
 onLinkForm("add", "link", addYouTube);
 onLinkForm("sc-add", "sc-link", addSoundCloud);
+
+/** Clearing cannot be undone, so it takes a second click while the button is asking for one. */
+function onClearButton(source) {
+  const button = $(source.elements.clear);
+  const idle = button.textContent;
+  let timer;
+  const disarm = () => {
+    clearTimeout(timer);
+    button.textContent = idle;
+    button.classList.remove("error");
+  };
+  button.addEventListener("click", () => {
+    if (!button.classList.contains("error")) {
+      button.textContent = "Chắc chưa?";
+      button.classList.add("error");
+      timer = setTimeout(disarm, 3000);
+      return;
+    }
+    disarm();
+    clearQueue(source);
+  });
+  button.addEventListener("blur", disarm);
+}
+Object.values(sources).forEach(onClearButton);
 
 $("toggle").addEventListener("click", togglePlay);
 $("next").addEventListener("click", () => skip(active()));
@@ -525,8 +615,14 @@ $("repeat").addEventListener("click", () => {
   queue.repeat = { off: "all", all: "one", one: "off" }[queue.repeat];
   render();
 });
-$("compact").addEventListener("click", () => {
-  settings.compact = !settings.compact;
+$("compact").addEventListener("click", async () => {
+  const compact = !settings.compact;
+  try {
+    await invoke("set_compact", { compact });
+  } catch (error) {
+    return say(String(error), true);
+  }
+  settings.compact = compact;
   render();
 });
 $("volume").addEventListener("input", (event) => {

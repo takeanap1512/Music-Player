@@ -12,11 +12,11 @@
       {
         "label": "main",
         "title": "Music Player",
-        "width": 360,
-        "height": 648,
-        "minWidth": 340,
-        "minHeight": 528,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-gpu"
+        "width": 900,
+        "height": 580,
+        "minWidth": 760,
+        "minHeight": 480,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,BackForwardCache,AudioServiceOutOfProcess --enable-features=NetworkServiceInProcess2 --autoplay-policy=no-user-gesture-required --disable-gpu --in-process-gpu --enable-low-end-device-mode --disable-extensions --disable-background-networking --disable-component-update --disable-sync --js-flags=--optimize-for-size,--lite-mode,--max-semi-space-size=1"
       }
     ],
     "security": {

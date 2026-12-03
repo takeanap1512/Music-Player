@@ -18,7 +18,7 @@ function loadApi() {
 }
 
 /**
- * Resolves to {load, play, pause, stop, clear, setVolume}.
+ * Resolves to {load, play, pause, stop, clear, setVolume, seek, progress}.
  * onState receives "playing", "buffering", "paused" or "ended", and with "playing" the video's details if known.
  */
 export async function createPlayer(element, { onState, onError }) {
@@ -43,6 +43,8 @@ export async function createPlayer(element, { onState, onError }) {
       stop: () => player.stopVideo(),
       clear: () => player.stopVideo(),
       setVolume: (volume) => player.setVolume(volume),
+      seek: (seconds) => player.seekTo(seconds, true),
+      progress: async () => ({ time: player.getCurrentTime?.() ?? 0, duration: player.getDuration?.() ?? 0 }),
     };
 
     const player = new YT.Player(element, {

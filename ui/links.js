@@ -65,8 +65,7 @@ export function parseLink(text) {
   if (!VIDEO_ID.test(videoId ?? "")) videoId = null;
 
   const list = url.searchParams.get("list");
-  // "RD..." lists are generated mixes that the embedded player cannot enumerate.
-  if (list && LIST_ID.test(list) && !(list.startsWith("RD") && videoId)) {
+  if (list && LIST_ID.test(list)) {
     return { type: "playlist", id: list, videoId };
   }
   return videoId ? { type: "video", id: videoId } : null;
