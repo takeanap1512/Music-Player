@@ -29,13 +29,13 @@ function createSource(options) {
 
 const sources = {
   youtube: createSource({
-    elements: { list: "queue", empty: "empty" },
+    elements: { list: "queue", empty: "empty", clear: "clear" },
     create: (events) => createPlayer($("player"), events),
     info: (track) => invoke("video_info", { id: track.id }),
     fallbackName: (track) => `Video ${track.id}`,
   }),
   soundcloud: createSource({
-    elements: { list: "sc-queue", empty: "sc-empty" },
+    elements: { list: "sc-queue", empty: "sc-empty", clear: "sc-clear" },
     create: async (events) => createSoundCloud($("sc-widget"), events),
     info: (track) => invoke("soundcloud_info", { url: track.id }),
     // The last part of a permalink is a readable slug; set entries may only have a number.
@@ -390,6 +390,13 @@ function renderQueue(source) {
   const changed = list.children.length !== items.length || items.some((item, i) => list.children[i] !== item);
   if (changed) list.replaceChildren(...items);
   $(source.elements.empty).hidden = queue.tracks.length > 0;
+  $(source.elements.clear).hidden = queue.tracks.length === 0;
+}
+
+function clearQueue(source) {
+  Q.clear(source.queue);
+  source.errorStreak = 0;
+  stop(source);
 }
 
 function removeAt(source, index) {
@@ -569,6 +576,30 @@ function onLinkForm(form, input, add) {
 }
 onLinkForm("add", "link", addYouTube);
 onLinkForm("sc-add", "sc-link", addSoundCloud);
+
+/** Clearing cannot be undone, so it takes a second click while the button is asking for one. */
+function onClearButton(source) {
+  const button = $(source.elements.clear);
+  const idle = button.textContent;
+  let timer;
+  const disarm = () => {
+    clearTimeout(timer);
+    button.textContent = idle;
+    button.classList.remove("error");
+  };
+  button.addEventListener("click", () => {
+    if (!button.classList.contains("error")) {
+      button.textContent = "Chắc chưa?";
+      button.classList.add("error");
+      timer = setTimeout(disarm, 3000);
+      return;
+    }
+    disarm();
+    clearQueue(source);
+  });
+  button.addEventListener("blur", disarm);
+}
+Object.values(sources).forEach(onClearButton);
 
 $("toggle").addEventListener("click", togglePlay);
 $("next").addEventListener("click", () => skip(active()));

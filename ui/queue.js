@@ -42,6 +42,13 @@ export function remove(q, index) {
   return true;
 }
 
+/** Removes every track. Shuffle and repeat stay as they were. */
+export function clear(q) {
+  q.tracks.length = 0;
+  q.current = null;
+  q.history = [];
+}
+
 export function move(q, index, delta) {
   const to = index + delta;
   if (to < 0 || to >= q.tracks.length) return;

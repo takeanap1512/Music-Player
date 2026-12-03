@@ -7,7 +7,7 @@
 - Hai tab **YouTube** và **SoundCloud** tách biệt, mỗi bên có trình phát, hàng đợi, chế độ ngẫu nhiên và lặp lại riêng. Chuyển tab sẽ tạm dừng bên vừa rời.
 - YouTube: dán liên kết video hoặc danh sách phát; tìm kiếm trực tiếp (yêu cầu khóa API YouTube Data API v3).
 - SoundCloud: dán liên kết bài, playlist hoặc liên kết chia sẻ `on.soundcloud.com`. Không cần khóa API.
-- Hàng đợi phát nhạc hỗ trợ sắp xếp lại thứ tự và xóa bài.
+- Hàng đợi phát nhạc hỗ trợ sắp xếp lại thứ tự, xóa từng bài và xóa toàn bộ (nút **Xoá hết**, bấm hai lần để xác nhận).
 - Luôn hiển thị trên cùng (always on top).
 - Giao diện hai cột: trình phát và thanh tua bên trái, hàng đợi bên phải.
 - Chế độ thu gọn (cửa sổ 520×200) chỉ còn trình phát.
