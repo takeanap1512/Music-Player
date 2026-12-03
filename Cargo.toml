@@ -6,7 +6,7 @@ edition = "2021"
 [dependencies]
 eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "system_fonts", "links", "clipboard", "persistence"] }
 egui = "0.37"
-egui_extras = { version = "0.37", default-features = false, features = ["image"] }
+egui_extras = { version = "0.37", default-features = false, features = ["http", "image"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rodio = { version = "0.22", default-features = false, features = ["playback", "symphonia-aac", "symphonia-isomp4", "symphonia-mp3", "symphonia-vorbis"] }
 symphonia = { version = "0.5", default-features = false, features = ["mkv", "ogg", "aac", "mp3", "isomp4"] }

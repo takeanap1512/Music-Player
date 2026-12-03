@@ -247,10 +247,14 @@ pub async fn fetch_audio_bytes(
     client: &Client,
     url: &str,
     is_hls: bool,
+    user_agent: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     if !is_hls {
-        let resp = client
-            .get(url)
+        let mut req = client.get(url);
+        if let Some(ua) = user_agent {
+            req = req.header("User-Agent", ua);
+        }
+        let resp = req
             .send()
             .await
             .map_err(|e| format!("Lỗi tải luồng âm thanh: {e}"))?;

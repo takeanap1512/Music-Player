@@ -169,45 +169,56 @@ pub async fn playlist_tracks(client: &Client, list_id: &str) -> Result<Vec<Track
 #[derive(Debug, Clone)]
 pub struct AudioStream {
     pub url: String,
+    #[allow(dead_code)]
     pub mime: String,
+    pub user_agent: Option<String>,
 }
 
 /// Resolves a direct audio-only stream URL for a YouTube video ID.
 pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Result<AudioStream, String> {
-    let clients = [
-        json!({
-            "clientName": "ANDROID_VR",
-            "clientVersion": "1.60.19",
-            "deviceMake": "Oculus",
-            "deviceModel": "Quest 3",
-            "osName": "Android",
-            "osVersion": "12L",
-            "hl": "en",
-            "gl": "US"
-        }),
-        json!({
-            "clientName": "IOS",
-            "clientVersion": "20.10.4",
-            "deviceMake": "Apple",
-            "deviceModel": "iPhone16,2",
-            "osName": "iPhone",
-            "osVersion": "18.3.2.22D82",
-            "hl": "en",
-            "gl": "US"
-        }),
-        json!({
-            "clientName": "ANDROID_MUSIC",
-            "clientVersion": "7.29.52",
-            "androidSdkVersion": 34,
-            "osName": "Android",
-            "osVersion": "14",
-            "hl": "en",
-            "gl": "US"
-        }),
+    let clients: [(&str, Value); 3] = [
+        (
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip",
+            json!({
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.60.19",
+                "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+                "osName": "Android",
+                "osVersion": "12L",
+                "hl": "en",
+                "gl": "US"
+            }),
+        ),
+        (
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            json!({
+                "clientName": "IOS",
+                "clientVersion": "20.10.4",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "osName": "iPhone",
+                "osVersion": "18.3.2.22D82",
+                "hl": "en",
+                "gl": "US"
+            }),
+        ),
+        (
+            "com.google.android.apps.youtube.music/7.29.52 (Linux; U; Android 14) gzip",
+            json!({
+                "clientName": "ANDROID_MUSIC",
+                "clientVersion": "7.29.52",
+                "androidSdkVersion": 34,
+                "osName": "Android",
+                "osVersion": "14",
+                "hl": "en",
+                "gl": "US"
+            }),
+        ),
     ];
 
     let mut last_err = String::from("Không lấy được luồng âm thanh");
-    for client_ctx in clients {
+    for (ua, client_ctx) in clients {
         let body = json!({
             "context": { "client": client_ctx },
             "videoId": video_id,
@@ -216,6 +227,7 @@ pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Result<Aud
         });
         let Ok(resp) = client
             .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
+            .header("User-Agent", ua)
             .json(&body)
             .send()
             .await
@@ -230,7 +242,8 @@ pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Result<Aud
             continue;
         };
 
-        if let Some(stream) = pick_best_audio_format(&val) {
+        if let Some(mut stream) = pick_best_audio_format(&val) {
+            stream.user_agent = Some(ua.to_string());
             return Ok(stream);
         }
         if let Some(reason) = val
@@ -268,6 +281,7 @@ fn pick_best_audio_format(val: &Value) -> Option<AudioStream> {
                 AudioStream {
                     url: url.to_string(),
                     mime: mime.to_string(),
+                    user_agent: None,
                 },
             ));
         }
