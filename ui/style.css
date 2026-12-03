@@ -1,17 +1,23 @@
-/* Graphite surfaces, one amber accent for the play button, focus and the current track. */
+/*
+ * A hi-fi deck: graphite surfaces, off-white controls and one display green,
+ * used only for position (seek scale, loaded track) and keyboard focus.
+ */
 :root {
   color-scheme: dark;
+  --deep: #0f0f10;
   --page: #141415;
   --card: #19191b;
   --raised: #232325;
+  --hover: #2a2a2d;
   --line: rgba(237, 237, 237, 0.08);
   --text: #ededed;
   --text-2: #a1a1a6;
   --muted: #85858b;
-  --amber: #e8a33d;
-  --on-amber: #1a1206;
-  --error: #f2777b;
+  --signal: #6fd6b5;
+  --error: #e5787c;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
   --ease: 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  --deck: clamp(320px, 42vw, 520px);
 }
 
 * { box-sizing: border-box; }
@@ -32,13 +38,7 @@ body {
 p { margin: 0; }
 strong { font-weight: 500; }
 
-/* The YouTube player must stay visible and at least 200px tall. */
-.stage { flex: none; height: clamp(200px, 56.25vw, 55vh); background: #000; }
-.screen { position: relative; width: 100%; height: 100%; }
-.screen > *, #sc-widget > iframe { display: block; width: 100%; height: 100%; border: 0; }
-.screen .placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; font-size: 13px; color: var(--muted); }
-
-/* ---- controls ---- */
+/* ---- buttons ---- */
 
 button {
   font: inherit;
@@ -51,9 +51,9 @@ button {
   cursor: pointer;
   transition: background-color var(--ease), color var(--ease), transform var(--ease);
 }
-button:hover { background: #2c2c2f; }
+button:hover { background: var(--hover); }
 button:active { transform: scale(0.97); }
-:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
 
 button.icon {
   display: inline-grid;
@@ -67,67 +67,112 @@ button.icon {
   color: var(--text-2);
 }
 button.icon:hover { background: var(--raised); color: var(--text); }
-button.icon[aria-pressed="true"] { background: var(--raised); border-color: var(--line); color: var(--text); }
+button.icon[aria-pressed="true"] { background: var(--raised); border-color: var(--line); color: var(--signal); }
 
 button.play {
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   padding: 0;
   border: 0;
-  border-radius: 12px;
-  background: var(--amber);
-  color: var(--on-amber);
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--deep);
 }
-button.play:hover { background: #f0b35a; }
+button.play:hover { background: #fff; }
 
-.deck { flex: none; padding: 12px 12px 8px; border-bottom: 1px solid var(--line); }
+/* ---- top bar ---- */
+
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 48px;
+  padding: 0 16px;
+  background: var(--deep);
+  border-bottom: 1px solid var(--line);
+}
+
+.sources { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; }
+.sources button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-size: 13px; }
+.sources button:hover { color: var(--text); }
+.sources button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
+
+.tabs { display: flex; align-self: stretch; gap: 20px; }
+.tabs button {
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-top: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+.tabs button:hover { background: transparent; color: var(--text); }
+.tabs button:active { transform: none; }
+.tabs button[aria-pressed="true"] { border-bottom-color: var(--text); color: var(--text); }
+
+/* ---- two columns ---- */
+
+.layout { flex: 1; min-height: 0; display: flex; }
+
+.deck {
+  flex: none;
+  width: var(--deck);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--deep);
+  border-right: 1px solid var(--line);
+}
+
+/* The YouTube player must stay visible and at least 200px tall. */
+.stage { flex: none; height: clamp(200px, calc(var(--deck) * 9 / 16), 52vh); background: #000; }
+.screen { position: relative; width: 100%; height: 100%; }
+.screen > *, #sc-widget > iframe { display: block; width: 100%; height: 100%; border: 0; }
+.screen .placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; font-size: 13px; color: var(--muted); }
+
+.controls { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px 20px 12px; }
 
 .now p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#now { font-weight: 500; }
-#now-channel { font-size: 12px; line-height: 16px; height: 16px; color: var(--text-2); }
+#now { font-size: 18px; line-height: 24px; font-weight: 500; }
+#now-channel { font-size: 13px; line-height: 20px; height: 20px; color: var(--text-2); }
+
+/* ---- signature: the seek bar is a ruled scale ---- */
+
+.seek { margin-top: 12px; }
+.scale { position: relative; height: 20px; --at: 0%; }
+.ticks {
+  position: absolute;
+  inset: 4px 0;
+  background: linear-gradient(90deg, var(--signal) var(--at), #3a3a3e var(--at));
+  mask-image: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 5px);
+}
+#seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: transparent; cursor: pointer; }
+#seek::-webkit-slider-thumb { appearance: none; width: 2px; height: 20px; border-radius: 1px; background: var(--text); }
+#seek:disabled { cursor: default; }
+#seek:disabled::-webkit-slider-thumb { opacity: 0; }
+.times { display: flex; justify-content: space-between; margin-top: 4px; font: 12px/16px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .transport { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 8px; }
 
-.mix { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.glyph { display: grid; place-items: center; width: 32px; color: var(--muted); }
-#volume { flex: 1; min-width: 0; margin: 0; accent-color: var(--text-2); cursor: pointer; }
+.mix { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 8px; }
+.glyph { display: grid; place-items: center; width: 24px; color: var(--muted); }
+#volume { flex: 1; min-width: 0; margin: 0 8px 0 0; accent-color: var(--text-2); cursor: pointer; }
 
-.top { flex: none; }
-
-/* Compact: the video shrinks to the smallest size YouTube allows and the controls move beside it. */
-.compact .top { display: flex; border-bottom: 1px solid var(--line); }
-.compact .stage { width: 200px; height: 200px; }
-.compact .deck { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 8px; border: 0; }
-.compact .transport { flex-wrap: wrap; gap: 8px; }
-.compact #shuffle { order: 1; }
-.compact #repeat { order: 2; }
-.compact .glyph { display: none; }
-.compact .mix { gap: 4px; }
-
-/* ---- tabs ---- */
-
-.tabs {
-  flex: none;
-  display: flex;
-  gap: 4px;
-  margin: 8px 12px;
-  padding: 4px;
-  background: var(--card);
-  border-radius: 12px;
-}
-.tabs button { flex: 1; height: 28px; padding: 0; border-color: transparent; background: transparent; color: var(--text-2); font-size: 13px; }
-.tabs button:hover { color: var(--text); }
-.tabs button[aria-pressed="true"] { background: var(--raised); border-color: var(--line); color: var(--text); }
-
-main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; scrollbar-width: thin; scrollbar-color: #38383b transparent; }
+main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 12px 16px; scrollbar-width: thin; scrollbar-color: #38383b transparent; }
 
 /* ---- forms ---- */
 
 .entry { display: flex; gap: 8px; }
 .entry button { flex: none; }
-#add, #search, #sc-add { position: sticky; top: 0; z-index: 1; padding-bottom: 8px; background: var(--page); }
+#add, #search, #sc-add { position: sticky; top: 0; z-index: 1; padding: 12px 0; background: var(--page); }
 
 input[type="text"], input[type="search"], input[type="password"] {
   flex: 1;
@@ -143,30 +188,41 @@ input[type="text"], input[type="search"], input[type="password"] {
 }
 input::placeholder { color: var(--muted); }
 
-label { display: block; margin-top: 4px; font-weight: 500; }
+#settings-tab { padding-top: 16px; }
+label { display: block; font-weight: 500; }
 .note { font-size: 13px; color: var(--text-2); }
 .note:empty { display: none; }
-#key-form .note { margin-bottom: 8px; }
+#key-form .note { margin: 4px 0 12px; }
 #key-state { margin: 12px 0; }
 
-.empty { padding: 24px 8px; text-align: center; }
+.empty { padding: 48px 16px; text-align: center; }
 .empty p + p { margin-top: 4px; font-size: 13px; color: var(--muted); }
 
 /* ---- track lists ---- */
 
-ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-li { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 4px; border-radius: 8px; transition: background-color var(--ease); }
+ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+li { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 8px 0 4px; border-radius: 8px; transition: background-color var(--ease); }
 li:hover, li:focus-within { background: var(--card); }
 li[aria-current] { background: var(--raised); }
 
-.media { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.media { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
 .media img { flex: none; width: 64px; height: 36px; object-fit: cover; border-radius: 4px; background: var(--raised); }
 .media .words { min-width: 0; display: flex; flex-direction: column; }
 .words strong, .words small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.words strong { font-size: 13px; line-height: 20px; }
-.words small { font-size: 12px; line-height: 16px; color: var(--text-2); }
+.words strong { font-size: 14px; line-height: 20px; font-weight: 400; }
+.words small { font-size: 12px; line-height: 16px; color: var(--muted); }
 
-button.pick { height: 40px; padding: 0; border: 0; background: transparent; text-align: left; }
+.index { flex: none; width: 32px; text-align: right; font: 12px/16px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* The loaded track swaps its number for three still level bars. */
+li[aria-current] .index { color: transparent; background:
+    linear-gradient(var(--signal), var(--signal)) calc(100% - 8px) calc(50% + 2px) / 2px 8px no-repeat,
+    linear-gradient(var(--signal), var(--signal)) calc(100% - 4px) 50% / 2px 12px no-repeat,
+    linear-gradient(var(--signal), var(--signal)) 100% calc(50% + 3px) / 2px 6px no-repeat;
+}
+li[aria-current] .words strong { font-weight: 500; }
+
+button.pick { height: 44px; padding: 0; border: 0; background: transparent; text-align: left; }
 button.pick:hover { background: transparent; }
 button.pick:active { transform: none; }
 
@@ -175,27 +231,27 @@ button.pick:active { transform: none; }
 li:hover .actions, li:focus-within .actions { display: flex; }
 .actions button.icon, #results button.icon { width: 28px; height: 28px; }
 
-/* Signature: three still level bars next to the track that is loaded. */
-li[aria-current] .words strong::before {
-  content: "";
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 8px;
-  background:
-    linear-gradient(var(--amber), var(--amber)) 0 100% / 2px 6px no-repeat,
-    linear-gradient(var(--amber), var(--amber)) 4px 100% / 2px 10px no-repeat,
-    linear-gradient(var(--amber), var(--amber)) 8px 100% / 2px 4px no-repeat;
-}
+/* ---- compact: only the deck, with the video at the smallest size YouTube allows ---- */
+
+.compact .bar, .compact main { display: none; }
+.compact .deck { width: 100%; flex-direction: row; border: 0; }
+.compact .stage { width: 200px; height: 200px; }
+.compact .controls { min-width: 0; padding: 8px 12px; justify-content: center; }
+.compact #now { font-size: 14px; line-height: 20px; }
+.compact #now-channel { font-size: 12px; line-height: 16px; height: 16px; }
+.compact .seek { margin-top: 4px; }
+.compact .transport { gap: 8px; margin-top: 0; }
+.compact button.play { width: 40px; height: 40px; }
+.compact .mix { margin-top: 4px; padding-top: 0; gap: 4px; }
 
 /* ---- messages ---- */
 
 #status {
   position: fixed;
-  left: 12px;
   right: 12px;
   bottom: 12px;
   z-index: 2;
+  max-width: calc(100vw - 24px);
   padding: 8px 12px;
   font-size: 13px;
   background: var(--raised);

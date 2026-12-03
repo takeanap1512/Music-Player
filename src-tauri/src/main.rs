@@ -8,7 +8,7 @@ use serde::Serialize;
 use settings::{PlayerState, Settings};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{Manager, State};
+use tauri::{LogicalSize, Manager, State};
 
 struct Store {
     path: PathBuf,
@@ -60,6 +60,22 @@ fn set_always_on_top(window: tauri::Window, enabled: bool) -> Result<(), String>
     window.set_always_on_top(enabled).map_err(|e| e.to_string())
 }
 
+/// Compact mode shows only the player, so the window shrinks with it.
+fn fit_window(window: &tauri::WebviewWindow, compact: bool) -> tauri::Result<()> {
+    let (min, size) = if compact {
+        ((520.0, 200.0), (520.0, 200.0))
+    } else {
+        ((760.0, 480.0), (900.0, 580.0))
+    };
+    window.set_min_size(Some(LogicalSize::new(min.0, min.1)))?;
+    window.set_size(LogicalSize::new(size.0, size.1))
+}
+
+#[tauri::command]
+fn set_compact(window: tauri::WebviewWindow, compact: bool) -> Result<(), String> {
+    fit_window(&window, compact).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn video_info(
     client: State<'_, reqwest::Client>,
@@ -102,6 +118,9 @@ fn main() {
             let settings = settings::load(&path);
             if let Some(window) = app.get_webview_window("main") {
                 window.set_always_on_top(settings.player.always_on_top)?;
+                if settings.player.compact {
+                    fit_window(&window, true)?;
+                }
             }
             app.manage(Store {
                 path,
@@ -114,6 +133,7 @@ fn main() {
             save_state,
             set_api_key,
             set_always_on_top,
+            set_compact,
             video_info,
             search,
             soundcloud_info,

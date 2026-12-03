@@ -40,7 +40,7 @@ function within(start, timeout = 15000) {
 }
 
 /**
- * Returns {load, play, pause, stop, clear, setVolume}, matching the YouTube wrapper.
+ * Returns {load, play, pause, stop, clear, setVolume, seek, progress}, matching the YouTube wrapper.
  * The widget is only created once there is something to load.
  */
 export function createSoundCloud(holder, { onState, onError }) {
@@ -125,6 +125,18 @@ export function createSoundCloud(holder, { onState, onError }) {
       widget?.seekTo(0);
     },
     clear,
+    seek(seconds) {
+      widget?.seekTo(seconds * 1000);
+    },
+    progress() {
+      const current = widget;
+      if (!current) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        current.getPosition((position) => {
+          current.getDuration((duration) => resolve({ time: position / 1000, duration: duration / 1000 }));
+        });
+      });
+    },
     setVolume(value) {
       volume = value;
       widget?.setVolume(value);
