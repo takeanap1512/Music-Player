@@ -18,11 +18,14 @@ function loadApi() {
 }
 
 /**
- * Resolves to {load, play, pause, stop, clear, setVolume, seek, progress}.
+ * Resolves to {load, play, pause, stop, clear, destroy, setVolume, seek, progress}.
  * onState receives "playing", "buffering", "paused" or "ended", and with "playing" the video's details if known.
  */
-export async function createPlayer(element, { onState, onError }) {
+export async function createPlayer(screen, { onState, onError }) {
   const YT = await loadApi();
+  // The API swaps this element for its frame, so every new player needs its own.
+  const element = document.createElement("div");
+  screen.replaceChildren(element);
   return new Promise((resolve) => {
     let loaded = null;
 
@@ -33,15 +36,20 @@ export async function createPlayer(element, { onState, onError }) {
     }
 
     const adapter = {
-      load(track, { autoplay }) {
+      load(track, { autoplay, start = 0 }) {
         loaded = track.id;
-        if (autoplay) player.loadVideoById(track.id);
-        else player.cueVideoById(track.id);
+        const video = { videoId: track.id, startSeconds: start };
+        if (autoplay) player.loadVideoById(video);
+        else player.cueVideoById(video);
       },
       play: () => player.playVideo(),
       pause: () => player.pauseVideo(),
       stop: () => player.stopVideo(),
       clear: () => player.stopVideo(),
+      destroy() {
+        player.destroy();
+        screen.replaceChildren();
+      },
       setVolume: (volume) => player.setVolume(volume),
       seek: (seconds) => player.seekTo(seconds, true),
       progress: async () => ({ time: player.getCurrentTime?.() ?? 0, duration: player.getDuration?.() ?? 0 }),

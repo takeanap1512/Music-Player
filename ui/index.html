@@ -9,106 +9,103 @@
   <script src="app.js" type="module"></script>
 </head>
 <body>
-  <header class="bar">
+  <header class="top">
     <nav class="sources" aria-label="Nguồn nhạc">
       <button type="button" data-source="youtube" aria-pressed="true">YouTube</button>
       <button type="button" data-source="soundcloud" aria-pressed="false">SoundCloud</button>
     </nav>
-    <nav id="yt-tabs" class="tabs" aria-label="Mục">
-      <button type="button" data-tab="queue-tab" aria-pressed="true">Hàng đợi</button>
-      <button type="button" data-tab="search-tab" aria-pressed="false">Tìm kiếm</button>
-      <button type="button" data-tab="settings-tab" aria-pressed="false">Cài đặt</button>
-    </nav>
+    <form id="add" class="field">
+      <span class="glyph" data-icon="link"></span>
+      <input id="link" type="text" autocomplete="off" spellcheck="false" required>
+      <button type="submit" class="icon" data-icon="add" aria-label="Thêm" title="Thêm"></button>
+    </form>
+    <button id="settings" class="icon" type="button" data-icon="sliders" aria-pressed="false" aria-label="Cài đặt" title="Cài đặt"></button>
   </header>
 
-  <div class="layout">
-    <section class="deck" aria-label="Trình phát">
+  <div class="body">
+    <section class="deck" aria-label="Đang phát">
       <div class="stage">
-        <div id="yt-screen" class="screen"><div id="player"></div></div>
+        <div id="yt-screen" class="screen"></div>
         <div id="sc-screen" class="screen" hidden>
           <div id="sc-widget"></div>
-          <p id="sc-placeholder" class="placeholder">Chưa có bài SoundCloud</p>
         </div>
+        <button id="cover" class="cover" type="button" hidden>
+          <span id="cover-record" class="record" hidden></span>
+          <img id="cover-art" alt="" hidden>
+          <span id="cover-icon" class="disc" data-icon="play" hidden></span>
+        </button>
       </div>
-
-      <div class="controls">
-        <div class="now">
-          <p id="now"></p>
-          <p id="now-channel"></p>
-        </div>
-        <div class="seek">
-          <div id="scale" class="scale">
-            <div class="ticks" aria-hidden="true"></div>
-            <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Tua" disabled>
-          </div>
-          <div class="times"><span id="elapsed">0:00</span><span id="total">0:00</span></div>
-        </div>
-        <div class="transport">
-          <button id="shuffle" class="icon" type="button" data-icon="shuffle" aria-pressed="false" aria-label="Trộn bài" title="Trộn bài"></button>
-          <button id="prev" class="icon" type="button" data-icon="previous" aria-label="Bài trước" title="Bài trước"></button>
-          <button id="toggle" class="play" type="button" data-icon="play" aria-label="Phát" title="Phát"></button>
-          <button id="next" class="icon" type="button" data-icon="next" aria-label="Bài sau" title="Bài sau"></button>
-          <button id="repeat" class="icon" type="button" data-icon="repeat" aria-pressed="false" aria-label="Lặp: tắt" title="Lặp: tắt"></button>
-        </div>
-        <div class="mix">
-          <span class="glyph" data-icon="volume"></span>
-          <input id="volume" type="range" min="0" max="100" aria-label="Âm lượng">
-          <button id="pin" class="icon" type="button" data-icon="pin" aria-pressed="false" aria-label="Luôn ở trên cùng" title="Luôn ở trên cùng"></button>
-          <button id="compact" class="icon" type="button" data-icon="shrink" aria-pressed="false" aria-label="Thu nhỏ trình phát" title="Thu nhỏ trình phát"></button>
-        </div>
+      <div class="now">
+        <h1 id="now"></h1>
+        <p id="now-channel"></p>
       </div>
     </section>
 
     <main>
-      <section id="queue-tab">
-        <form id="add" class="entry">
-          <input id="link" type="text" placeholder="Dán link video, playlist hoặc Mix" aria-label="Link video hoặc playlist" autocomplete="off" required>
-          <button type="submit">Thêm</button>
-          <button id="clear" type="button" title="Xoá toàn bộ hàng đợi" hidden>Xoá hết</button>
-        </form>
+      <section id="queue-view">
+        <header class="head">
+          <h2>Hàng đợi</h2>
+          <span id="count" class="count"></span>
+          <button id="clear" class="quiet" type="button" title="Xoá toàn bộ hàng đợi" hidden>Xoá hết</button>
+        </header>
         <div id="empty" class="empty">
-          <p>Hàng đợi trống</p>
-          <p>Dán link YouTube ở trên hoặc tìm bài ở mục Tìm kiếm</p>
+          <p>Chưa có bài nào</p>
+          <p id="empty-hint"></p>
         </div>
         <ol id="queue"></ol>
+        <ol id="sc-queue" hidden></ol>
       </section>
 
-      <section id="search-tab" hidden>
-        <form id="search" class="entry">
-          <input id="query" type="search" placeholder="Tên bài hát, ca sĩ" aria-label="Từ khoá tìm kiếm" autocomplete="off" required>
-          <button type="submit">Tìm</button>
-        </form>
+      <section id="search-view" hidden>
+        <header class="head">
+          <h2>Kết quả tìm kiếm</h2>
+          <button class="quiet" type="button" data-back>Về hàng đợi</button>
+        </header>
         <p id="search-note" class="note"></p>
         <ol id="results"></ol>
       </section>
 
-      <section id="settings-tab" hidden>
+      <section id="settings-view" hidden>
+        <header class="head">
+          <h2>Cài đặt</h2>
+          <button class="quiet" type="button" data-back>Về hàng đợi</button>
+        </header>
         <form id="key-form">
           <label for="api-key">YouTube Data API key</label>
-          <p class="note">Chỉ cần cho tìm kiếm. Key được lưu trên máy này.</p>
-          <div class="entry">
+          <p class="note">Cần để tìm bài theo tên. Dán link thì không cần. Key được lưu trên máy này.</p>
+          <div class="field">
             <input id="api-key" type="password" autocomplete="off" required>
-            <button type="submit">Lưu key</button>
+            <button type="submit" class="quiet">Lưu key</button>
           </div>
         </form>
-        <p id="key-state" class="note"></p>
-        <button id="key-clear" type="button" hidden>Xoá key</button>
-      </section>
-
-      <section id="sc-tab" hidden>
-        <form id="sc-add" class="entry">
-          <input id="sc-link" type="text" placeholder="Dán link bài hoặc playlist" aria-label="Link bài hoặc playlist SoundCloud" autocomplete="off" required>
-          <button type="submit">Thêm</button>
-          <button id="sc-clear" type="button" title="Xoá toàn bộ hàng đợi SoundCloud" hidden>Xoá hết</button>
-        </form>
-        <div id="sc-empty" class="empty">
-          <p>Hàng đợi SoundCloud trống</p>
-          <p>Dán link SoundCloud ở trên</p>
+        <p class="note keyline"><span id="key-state"></span><button id="key-clear" class="quiet" type="button" hidden>Xoá key</button></p>
+        <div class="tip">
+          <h3>Nhẹ máy hơn khi chơi game</h3>
+          <p class="note">Trong video YouTube, bấm bánh răng, chọn Quality rồi 144p. YouTube nhớ lựa chọn này cho những lần sau, và CPU giảm khoảng 40%.</p>
         </div>
-        <ol id="sc-queue"></ol>
       </section>
     </main>
   </div>
+
+  <footer class="player" aria-label="Điều khiển">
+    <div id="scale" class="scale">
+      <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Tua" disabled>
+    </div>
+    <p class="times"><span id="elapsed">0:00</span><span aria-hidden="true"> / </span><span id="total">0:00</span></p>
+    <div class="transport">
+      <button id="shuffle" class="icon" type="button" data-icon="shuffle" aria-pressed="false" aria-label="Trộn bài" title="Trộn bài"></button>
+      <button id="prev" class="icon" type="button" data-icon="previous" aria-label="Bài trước" title="Bài trước"></button>
+      <button id="toggle" class="play" type="button" data-icon="play" aria-label="Phát" title="Phát"></button>
+      <button id="next" class="icon" type="button" data-icon="next" aria-label="Bài sau" title="Bài sau"></button>
+      <button id="repeat" class="icon" type="button" data-icon="repeat" aria-pressed="false" aria-label="Lặp: tắt" title="Lặp: tắt"></button>
+    </div>
+    <div class="tools">
+      <span class="glyph" data-icon="volume"></span>
+      <input id="volume" type="range" min="0" max="100" aria-label="Âm lượng">
+      <button id="pin" class="icon" type="button" data-icon="pin" aria-pressed="false" aria-label="Luôn ở trên cùng" title="Luôn ở trên cùng"></button>
+      <button id="compact" class="icon" type="button" data-icon="shrink" aria-pressed="false" aria-label="Thu nhỏ trình phát" title="Thu nhỏ trình phát"></button>
+    </div>
+  </footer>
 
   <p id="status" role="status"></p>
 </body>

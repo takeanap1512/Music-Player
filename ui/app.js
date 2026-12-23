@@ -3,15 +3,14 @@ import * as Q from "./queue.js";
 import { createPlayer, playlistIds } from "./player.js";
 import { createSoundCloud, setTracks } from "./soundcloud.js";
 import { setIcon } from "./icons.js";
+import { colourOf, toRgb } from "./tint.js";
 
 const { invoke } = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
 
 const settings = { volume: 70, alwaysOnTop: false, compact: false, source: "youtube" };
 let hasApiKey = false;
-let youtubeTab = "queue-tab";
-
-const thumbnail = (id) => `https://i.ytimg.com/vi/${id}/default.jpg`;
+let view = "queue"; // or "search" or "settings"
 
 /** Each source has its own queue and player. Only the one on screen is allowed to play. */
 function createSource(options) {
@@ -22,6 +21,8 @@ function createSource(options) {
     playing: false,
     errorStreak: 0,
     resolving: false,
+    unloadTimer: 0,
+    resume: null, // {track, time}: where to pick up after the player was unloaded
     rows: new WeakMap(),
     ...options,
   };
@@ -29,13 +30,19 @@ function createSource(options) {
 
 const sources = {
   youtube: createSource({
-    elements: { list: "queue", empty: "empty", clear: "clear" },
-    create: (events) => createPlayer($("player"), events),
+    list: "queue",
+    hint: "Dán link video, playlist hoặc Mix vào ô phía trên",
+    thumb: (track) => `https://i.ytimg.com/vi/${track.id}/default.jpg`,
+    cover: (track) => `https://i.ytimg.com/vi/${track.id}/hqdefault.jpg`,
+    create: (events) => createPlayer($("yt-screen"), events),
     info: (track) => invoke("video_info", { id: track.id }),
     fallbackName: (track) => `Video ${track.id}`,
   }),
   soundcloud: createSource({
-    elements: { list: "sc-queue", empty: "sc-empty", clear: "sc-clear" },
+    list: "sc-queue",
+    hint: "Dán link bài hoặc playlist SoundCloud vào ô phía trên",
+    thumb: (track) => track.art ?? "",
+    cover: (track) => (track.art ?? "").replace("-large.", "-t300x300."),
     create: async (events) => createSoundCloud($("sc-widget"), events),
     info: (track) => invoke("soundcloud_info", { url: track.id }),
     // The last part of a permalink is a readable slug; set entries may only have a number.
@@ -123,6 +130,7 @@ function ensurePlayer(source) {
     .catch((error) => {
       source.starting = null;
       say(error.message, true);
+      render();
       return null;
     });
   return source.starting;
@@ -131,16 +139,43 @@ function ensurePlayer(source) {
 async function load(source, index, { autoplay = true } = {}) {
   const track = source.queue.tracks[index];
   if (!track) return;
-  render();
-  const player = await ensurePlayer(source);
+  const starting = ensurePlayer(source);
+  render(); // after the player has started opening, so the cover is out of its way
+  const player = await starting;
   // The queue may have moved on, or the user switched tabs, while the player was starting.
   if (player && source.queue.tracks[source.queue.current] === track) {
-    player.load(track, { autoplay: autoplay && source === active() });
+    const start = source.resume?.track === track ? source.resume.time : 0;
+    player.load(track, { autoplay: autoplay && source === active(), start });
+    if (source !== active()) unloadLater(source);
   }
+}
+
+/** A player on the hidden tab costs a whole embedded page, so it is closed after this long. */
+const UNLOAD_AFTER = 30_000;
+
+function unloadLater(source) {
+  clearTimeout(source.unloadTimer);
+  source.unloadTimer = setTimeout(() => unload(source), UNLOAD_AFTER);
+}
+
+/** Closes the player of a hidden source, remembering how far its track had got. */
+async function unload(source) {
+  const { player } = source;
+  if (!player || source === active()) return;
+  const track = source.queue.tracks[source.queue.current];
+  // A widget that never finished loading never answers.
+  const limit = new Promise((resolve) => setTimeout(resolve, 1000, null));
+  const at = await Promise.race([player.progress(), limit]);
+  if (source === active() || source.player !== player) return;
+  if (track && at?.time > 0) source.resume = { track, time: at.time };
+  player.destroy();
+  source.player = source.starting = null;
+  source.playing = false;
 }
 
 function playAt(source, index) {
   source.errorStreak = 0;
+  source.resume = null;
   Q.select(source.queue, index);
   load(source, index);
 }
@@ -184,6 +219,7 @@ function onState(source, state, details) {
   source.playing = busy;
   if (state === "playing") {
     source.errorStreak = 0;
+    source.resume = null;
     const track = source.queue.tracks[source.queue.current];
     if (details && track?.id === details.id) {
       track.title ||= details.title;
@@ -242,9 +278,12 @@ function enqueue(source, tracks, { startAt = 0 } = {}) {
 }
 
 async function addYouTube(text) {
-  const link = parseLink(text);
+  // A bare id is eleven characters, and so are some words.
+  const link = /^[a-z]{11}$/.test(text.trim()) ? null : parseLink(text);
   if (!link) {
-    say(parseSoundCloud(text) ? "Đây là link SoundCloud, hãy dán ở tab SoundCloud" : "Không nhận ra link YouTube này", true);
+    if (parseSoundCloud(text)) say("Đây là link SoundCloud, hãy dán ở tab SoundCloud", true);
+    else if (/^\S+[.:]\S*\/\S*$/.test(text.trim())) say("Không nhận ra link YouTube này", true);
+    else searchFor(text.trim());
     return false;
   }
   if (link.type === "video") {
@@ -322,25 +361,30 @@ function iconButton(icon, text, onClick) {
   return el;
 }
 
-/** Title over channel, shared by the queues and the search results. */
-function wording() {
+/** Picture beside title over channel, shared by the queues and the search results. */
+function media(element) {
+  element.classList.add("media");
+  const thumb = document.createElement("span");
+  thumb.className = "thumb";
+  const image = document.createElement("img");
+  image.alt = "";
+  image.loading = "lazy";
+  image.hidden = true;
+  thumb.append(image);
   const words = document.createElement("span");
   words.className = "words";
   const title = document.createElement("strong");
   const channel = document.createElement("small");
   words.append(title, channel);
-  return { words, title, channel };
+  element.append(thumb, words);
+  return { element, image, title, channel };
 }
 
-/** Cover with title and channel, for search results. */
-function media(element) {
-  element.classList.add("media");
-  const image = document.createElement("img");
-  image.alt = "";
-  image.loading = "lazy";
-  const { words, title, channel } = wording();
-  element.append(image, words);
-  return { element, image, title, channel };
+function showImage(image, url) {
+  if ((image.getAttribute("src") ?? "") === url) return;
+  if (url) image.src = url;
+  else image.removeAttribute("src");
+  image.hidden = !url;
 }
 
 function createRow(source, track) {
@@ -350,23 +394,24 @@ function createRow(source, track) {
 
   const pick = document.createElement("button");
   pick.type = "button";
-  pick.className = "pick";
   pick.addEventListener("click", () => playAt(source, at()));
-  pick.classList.add("media");
-  const number = document.createElement("span");
-  number.className = "index";
-  const { words, title, channel } = wording();
-  pick.append(number, words);
+  const { image, title, channel } = media(pick);
 
   const actions = document.createElement("span");
   actions.className = "actions";
-  actions.append(
-    iconButton("up", "Đưa lên", () => { Q.move(queue, at(), -1); render(); }),
-    iconButton("down", "Đưa xuống", () => { Q.move(queue, at(), 1); render(); }),
-    iconButton("remove", "Xoá khỏi hàng đợi", () => removeAt(source, at())),
-  );
+  // Built when the row is first approached: three icon buttons a row add up over a long playlist.
+  const build = () => {
+    if (actions.firstChild) return;
+    actions.append(
+      iconButton("up", "Đưa lên", () => { Q.move(queue, at(), -1); render(); }),
+      iconButton("down", "Đưa xuống", () => { Q.move(queue, at(), 1); render(); }),
+      iconButton("remove", "Xoá khỏi hàng đợi", () => removeAt(source, at())),
+    );
+  };
+  item.addEventListener("pointerenter", build);
+  item.addEventListener("focusin", build);
   item.append(pick, actions);
-  return { item, pick, number, title, channel };
+  return { item, pick, image, title, channel };
 }
 
 // Rows are reused so that long playlists are not rebuilt on every player event.
@@ -381,16 +426,18 @@ function renderQueue(source) {
       describe(row.pick, `Phát ${name}`);
     }
     if (row.channel.textContent !== track.channel) row.channel.textContent = track.channel;
-    const position = String(index + 1).padStart(2, "0");
-    if (row.number.textContent !== position) row.number.textContent = position;
+    showImage(row.image, source.thumb(track));
     row.item.toggleAttribute("aria-current", index === queue.current);
     return row.item;
   });
-  const list = $(source.elements.list);
+  const list = $(source.list);
   const changed = list.children.length !== items.length || items.some((item, i) => list.children[i] !== item);
   if (changed) list.replaceChildren(...items);
-  $(source.elements.empty).hidden = queue.tracks.length > 0;
-  $(source.elements.clear).hidden = queue.tracks.length === 0;
+  for (const other of Object.values(sources)) $(other.list).hidden = other !== source;
+  $("count").textContent = queue.tracks.length || "";
+  $("empty").hidden = queue.tracks.length > 0;
+  $("empty-hint").textContent = source.hint;
+  $("clear").hidden = queue.tracks.length === 0;
 }
 
 function clearQueue(source) {
@@ -403,7 +450,8 @@ function removeAt(source, index) {
   const wasPlaying = source.playing;
   if (Q.remove(source.queue, index)) {
     if (source.queue.current === null) return stop(source);
-    return load(source, source.queue.current, { autoplay: wasPlaying });
+    // With no player open there is nothing to cue: pressing play will load the track.
+    if (source.starting) return load(source, source.queue.current, { autoplay: wasPlaying });
   }
   render();
 }
@@ -417,14 +465,53 @@ function renderSections() {
   }
   $("yt-screen").hidden = !youtube;
   $("sc-screen").hidden = youtube;
-  $("sc-placeholder").hidden = sources.soundcloud.queue.current !== null;
-  $("yt-tabs").hidden = !youtube;
-  for (const button of document.querySelectorAll("[data-tab]")) {
-    const selected = button.dataset.tab === youtubeTab;
-    button.setAttribute("aria-pressed", String(selected));
-    $(button.dataset.tab).hidden = !(youtube && selected);
-  }
-  $("sc-tab").hidden = youtube;
+  for (const name of ["queue", "search", "settings"]) $(`${name}-view`).hidden = name !== view;
+  $("settings").setAttribute("aria-pressed", String(view === "settings"));
+  const wanted = youtube ? (hasApiKey ? "Dán link hoặc gõ tên bài hát" : "Dán link YouTube") : "Dán link SoundCloud";
+  $("link").placeholder = wanted;
+  $("link").setAttribute("aria-label", wanted);
+}
+
+function show(name) {
+  view = name;
+  renderSections();
+}
+
+/**
+ * Stands where the player goes while none is open. An embedded player is a whole web page
+ * (about 40 MB), so it is only opened once something is to be played.
+ */
+function renderCover() {
+  const source = active();
+  const { tracks, current } = source.queue;
+  const youtube = settings.source === "youtube";
+  const cover = $("cover");
+  cover.hidden = Boolean(source.starting) && (youtube || current !== null);
+  if (cover.hidden) return;
+  const track = tracks[current ?? 0];
+  showImage($("cover-art"), track ? source.cover(track) : "");
+  $("cover-record").hidden = Boolean(track && source.cover(track));
+  $("cover-icon").hidden = !track;
+  cover.disabled = !track;
+  describe(cover, track ? `Phát ${label(source, track)}` : "Chưa có bài nào");
+}
+
+let tinted = null;
+
+/** Gives the app, title bar included, the colour of the loaded track's cover. */
+async function tint() {
+  const source = active();
+  const track = source.queue.tracks[source.queue.current ?? 0];
+  const url = track ? source.thumb(track) : "";
+  if (url === tinted) return;
+  tinted = url;
+  const colour = url ? await colourOf(url) : null;
+  if (url !== tinted) return;
+  const root = document.documentElement;
+  root.style.setProperty("--h", colour?.hue ?? 40);
+  root.style.setProperty("--c", colour?.strength ?? 0.6);
+  const [red, green, blue] = toRgb(getComputedStyle(root).backgroundColor);
+  invoke("set_title_bar", { red, green, blue }).catch(() => {}); // Windows 10 keeps its own colour
 }
 
 function render() {
@@ -446,18 +533,12 @@ function render() {
   describe($("compact"), settings.compact ? "Phóng to trình phát" : "Thu nhỏ trình phát");
   $("compact").setAttribute("aria-pressed", String(settings.compact));
   renderSections();
+  renderCover();
   renderQueue(source);
+  tint();
   $("key-state").textContent = hasApiKey ? "Đã lưu một API key" : "Chưa có API key";
   $("key-clear").hidden = !hasApiKey;
   persist();
-}
-
-/** Brings the source on screen to life, with its current track cued but not playing. */
-function activate(source) {
-  const { current } = source.queue;
-  if (!source.starting && current !== null) load(source, current, { autoplay: false });
-  else ensurePlayer(source);
-  resolveTitles(source);
 }
 
 function switchSource(name) {
@@ -467,8 +548,12 @@ function switchSource(name) {
   previous.player?.pause();
   previous.playing = false;
   settings.source = name;
+  view = "queue";
+  $("link").value = "";
+  clearTimeout(active().unloadTimer);
+  unloadLater(previous);
   render();
-  activate(active());
+  resolveTitles(active());
 }
 
 // ---- search ----
@@ -477,7 +562,7 @@ function resultRow(track) {
   const youtube = sources.youtube;
   const item = document.createElement("li");
   const info = media(document.createElement("div"));
-  info.image.src = thumbnail(track.id);
+  showImage(info.image, youtube.thumb(track));
   info.title.textContent = track.title;
   info.channel.textContent = track.channel;
   info.element.title = track.title;
@@ -490,6 +575,17 @@ function resultRow(track) {
     }),
   );
   return item;
+}
+
+/** Text that is not a link is looked up by name. */
+function searchFor(query) {
+  if (!hasApiKey) {
+    show("settings");
+    say("Muốn tìm theo tên thì cần thêm API key", true);
+    return;
+  }
+  show("search");
+  runSearch(query);
 }
 
 let searchRun = 0;
@@ -541,6 +637,7 @@ function showPosition(ratio) {
 }
 
 async function followPlayback() {
+  if (document.hidden) return; // nobody can see the seek bar
   const source = active();
   const track = source.queue.tracks[source.queue.current];
   const at = track && source.player ? await source.player.progress() : null;
@@ -563,23 +660,23 @@ $("seek").addEventListener("change", (event) => {
   seeking = false;
 });
 setInterval(followPlayback, 500);
+document.addEventListener("visibilitychange", followPlayback);
 
 // ---- wiring ----
 
 for (const element of document.querySelectorAll("[data-icon]")) setIcon(element, element.dataset.icon);
 
-function onLinkForm(form, input, add) {
-  $(form).addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (await add($(input).value)) $(input).value = "";
-  });
-}
-onLinkForm("add", "link", addYouTube);
-onLinkForm("sc-add", "sc-link", addSoundCloud);
+$("add").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const add = settings.source === "youtube" ? addYouTube : addSoundCloud;
+  if (!(await add($("link").value))) return;
+  $("link").value = "";
+  show("queue");
+});
 
 /** Clearing cannot be undone, so it takes a second click while the button is asking for one. */
-function onClearButton(source) {
-  const button = $(source.elements.clear);
+{
+  const button = $("clear");
   const idle = button.textContent;
   let timer;
   const disarm = () => {
@@ -595,13 +692,13 @@ function onClearButton(source) {
       return;
     }
     disarm();
-    clearQueue(source);
+    clearQueue(active());
   });
   button.addEventListener("blur", disarm);
 }
-Object.values(sources).forEach(onClearButton);
 
 $("toggle").addEventListener("click", togglePlay);
+$("cover").addEventListener("click", togglePlay);
 $("next").addEventListener("click", () => skip(active()));
 $("prev").addEventListener("click", () => back(active()));
 $("shuffle").addEventListener("click", () => {
@@ -627,12 +724,9 @@ $("compact").addEventListener("click", async () => {
 });
 $("volume").addEventListener("input", (event) => {
   settings.volume = Number(event.target.value);
+  showVolume();
   for (const source of Object.values(sources)) source.player?.setVolume(settings.volume);
   persist();
-});
-$("search").addEventListener("submit", (event) => {
-  event.preventDefault();
-  runSearch($("query").value);
 });
 $("key-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -643,12 +737,8 @@ $("key-clear").addEventListener("click", () => saveKey(""));
 for (const button of document.querySelectorAll("[data-source]")) {
   button.addEventListener("click", () => switchSource(button.dataset.source));
 }
-for (const button of document.querySelectorAll("[data-tab]")) {
-  button.addEventListener("click", () => {
-    youtubeTab = button.dataset.tab;
-    renderSections();
-  });
-}
+$("settings").addEventListener("click", () => show(view === "settings" ? "queue" : "settings"));
+for (const button of document.querySelectorAll("[data-back]")) button.addEventListener("click", () => show("queue"));
 $("pin").addEventListener("click", async () => {
   const enabled = !settings.alwaysOnTop;
   await invoke("set_always_on_top", { enabled });
@@ -656,11 +746,14 @@ $("pin").addEventListener("click", async () => {
   render();
 });
 
+const showVolume = () => $("volume").style.setProperty("--level", `${settings.volume}%`);
+
 async function start() {
   await restore();
   $("volume").value = settings.volume;
+  showVolume();
   render();
-  activate(active());
+  resolveTitles(active());
 }
 
 start();
