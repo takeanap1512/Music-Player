@@ -16,6 +16,8 @@
         "height": 580,
         "minWidth": 760,
         "minHeight": 480,
+        "theme": "Dark",
+        "backgroundColor": "#1b1411",
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,msEdgeTranslate,BackForwardCache,AudioServiceOutOfProcess --enable-features=NetworkServiceInProcess2 --autoplay-policy=no-user-gesture-required --disable-gpu --in-process-gpu --enable-low-end-device-mode --disable-extensions --disable-background-networking --disable-component-update --disable-sync --js-flags=--optimize-for-size,--lite-mode,--max-semi-space-size=1"
       }
     ],

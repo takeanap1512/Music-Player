@@ -1,59 +1,62 @@
 /*
- * A hi-fi deck: graphite surfaces, off-white controls and one display green,
- * used only for position (seek scale, loaded track) and keyboard focus.
+ * The room takes the colour of the record that is on. tint.js reads the hue of the loaded
+ * track's cover into --h and how colourful it is into --c (0 to 1); every surface and the
+ * accent are built from those two, so nothing here names a colour of its own.
  */
 :root {
   color-scheme: dark;
-  --deep: #0f0f10;
-  --page: #141415;
-  --card: #19191b;
-  --raised: #232325;
-  --hover: #2a2a2d;
-  --line: rgba(237, 237, 237, 0.08);
-  --text: #ededed;
-  --text-2: #a1a1a6;
-  --muted: #85858b;
-  --signal: #6fd6b5;
-  --error: #e5787c;
-  --mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  --h: 40;
+  --c: 0.6;
+  --top: oklch(0.3 calc(0.075 * var(--c)) var(--h));
+  --base: oklch(0.165 calc(0.02 * var(--c)) var(--h));
+  --panel: oklch(0.205 calc(0.022 * var(--c)) var(--h));
+  --bar: oklch(0.225 calc(0.03 * var(--c)) var(--h));
+  --raised: oklch(0.285 calc(0.032 * var(--c)) var(--h));
+  --hover: oklch(0.33 calc(0.036 * var(--c)) var(--h));
+  --accent: oklch(0.8 calc(0.15 * var(--c)) var(--h));
+  --on-accent: oklch(0.2 calc(0.04 * var(--c)) var(--h));
+  --text: oklch(0.96 calc(0.008 * var(--c)) var(--h));
+  --text-2: oklch(0.78 calc(0.018 * var(--c)) var(--h));
+  --muted: oklch(0.68 calc(0.02 * var(--c)) var(--h));
+  --line: oklch(1 0 0 / 0.09);
+  --error: oklch(0.76 0.13 22);
+  --display: "Segoe UI Variable Display", "Segoe UI", sans-serif;
   --ease: 140ms cubic-bezier(0.22, 1, 0.36, 1);
-  --deck: clamp(320px, 42vw, 520px);
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+/* tint.js reads this one back for the title bar. */
+html { background: var(--top); }
+
 body {
   margin: 0;
   height: 100vh;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template: 56px minmax(0, 1fr) 76px / minmax(0, 1fr);
   overflow: hidden;
   font: 14px/20px "Segoe UI Variable Text", "Segoe UI", sans-serif;
-  background: var(--page);
   color: var(--text);
+  background: linear-gradient(var(--top), var(--base) 78%) var(--base);
   user-select: none;
 }
 
-p { margin: 0; }
+h1, h2, h3, p { margin: 0; font-weight: 400; }
 strong { font-weight: 500; }
 
-/* ---- buttons ---- */
+/* ---- controls ---- */
 
 button {
   font: inherit;
   color: var(--text);
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  height: 36px;
-  padding: 0 16px;
+  background: none;
+  border: 0;
+  padding: 0;
   cursor: pointer;
   transition: background-color var(--ease), color var(--ease), transform var(--ease);
 }
-button:hover { background: var(--hover); }
-button:active { transform: scale(0.97); }
-:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 button.icon {
   display: inline-grid;
@@ -61,206 +64,208 @@ button.icon {
   flex: none;
   width: 32px;
   height: 32px;
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
+  border-radius: 8px;
   color: var(--text-2);
 }
-button.icon:hover { background: var(--raised); color: var(--text); }
-button.icon[aria-pressed="true"] { background: var(--raised); border-color: var(--line); color: var(--signal); }
+button.icon:hover { background: oklch(1 0 0 / 0.09); color: var(--text); }
+button.icon[aria-pressed="true"] { color: var(--accent); }
 
-button.play {
-  display: inline-grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--text);
-  color: var(--deep);
-}
-button.play:hover { background: #fff; }
+button.quiet { flex: none; height: 28px; padding: 0 8px; border-radius: 6px; font-size: 13px; color: var(--text-2); }
+button.quiet:hover { background: oklch(1 0 0 / 0.09); color: var(--text); }
 
-/* ---- top bar ---- */
+button.play, .disc { display: inline-grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+button.play { flex: none; width: 44px; height: 44px; margin: 0 4px; }
+button.play:active { transform: scale(0.96); }
 
-.bar {
-  flex: none;
+.glyph { display: grid; place-items: center; flex: none; width: 18px; color: var(--muted); }
+
+.field {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  height: 48px;
-  padding: 0 16px;
-  background: var(--deep);
-  border-bottom: 1px solid var(--line);
+  gap: 8px;
+  height: 36px;
+  padding: 0 4px 0 12px;
+  background: oklch(0 0 0 / 0.24);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  transition: background-color var(--ease);
 }
+.field:focus-within { background: oklch(0 0 0 / 0.4); outline: 2px solid var(--accent); outline-offset: -1px; }
+.field input { flex: 1; min-width: 0; height: 100%; padding: 0; font: inherit; color: var(--text); background: none; border: 0; outline: none; user-select: text; }
+.field input::placeholder { color: var(--text-2); }
+.field button.icon { width: 28px; height: 28px; border-radius: 6px; }
 
-.sources { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; }
-.sources button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-size: 13px; }
+/* ---- top ---- */
+
+.top { display: flex; align-items: center; gap: 12px; padding: 4px 16px 0; }
+.sources { flex: none; display: flex; gap: 4px; }
+.sources button { height: 32px; padding: 0 12px; border-radius: 8px; font-weight: 500; color: var(--text-2); }
 .sources button:hover { color: var(--text); }
-.sources button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
+.sources button[aria-pressed="true"] { background: oklch(1 0 0 / 0.12); color: var(--text); }
+.top .field { flex: 1; }
 
-.tabs { display: flex; align-self: stretch; gap: 20px; }
-.tabs button {
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-top: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-}
-.tabs button:hover { background: transparent; color: var(--text); }
-.tabs button:active { transform: none; }
-.tabs button[aria-pressed="true"] { border-bottom-color: var(--text); color: var(--text); }
+/* ---- what is on ---- */
 
-/* ---- two columns ---- */
+.body { display: flex; gap: 20px; min-height: 0; padding: 8px 16px 16px; }
 
-.layout { flex: 1; min-height: 0; display: flex; }
-
-.deck {
-  flex: none;
-  width: var(--deck);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--deep);
-  border-right: 1px solid var(--line);
-}
+.deck { flex: none; display: flex; flex-direction: column; width: clamp(356px, 44vw, 600px); min-height: 0; }
 
 /* The YouTube player must stay visible and at least 200px tall. */
-.stage { flex: none; height: clamp(200px, calc(var(--deck) * 9 / 16), 52vh); background: #000; }
-.screen { position: relative; width: 100%; height: 100%; }
+.stage { position: relative; flex: 0 1 auto; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; overflow: hidden; border-radius: 12px; background: #000; }
+.screen { width: 100%; height: 100%; }
 .screen > *, #sc-widget > iframe { display: block; width: 100%; height: 100%; border: 0; }
-.screen .placeholder { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; font-size: 13px; color: var(--muted); }
 
-.controls { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px 20px 12px; }
-
-.now p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#now { font-size: 18px; line-height: 24px; font-weight: 500; }
-#now-channel { font-size: 13px; line-height: 20px; height: 20px; color: var(--text-2); }
-
-/* ---- signature: the seek bar is a ruled scale ---- */
-
-.seek { margin-top: 12px; }
-.scale { position: relative; height: 20px; --at: 0%; }
-.ticks {
-  position: absolute;
-  inset: 4px 0;
-  background: linear-gradient(90deg, var(--signal) var(--at), #3a3a3e var(--at));
-  mask-image: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 5px);
+.now { flex: none; padding: 16px 4px 0; }
+#now {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font: 600 26px/32px var(--display);
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
-#seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: transparent; cursor: pointer; }
-#seek::-webkit-slider-thumb { appearance: none; width: 2px; height: 20px; border-radius: 1px; background: var(--text); }
-#seek:disabled { cursor: default; }
-#seek:disabled::-webkit-slider-thumb { opacity: 0; }
-.times { display: flex; justify-content: space-between; margin-top: 4px; font: 12px/16px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+#now-channel { margin-top: 4px; font-size: 15px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.transport { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 8px; }
+/* The track's cover, in place of a player that is not open yet. */
+button.cover { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; background: oklch(0.13 calc(0.02 * var(--c)) var(--h)); }
+button.cover:disabled { cursor: default; }
+button.cover:focus-visible { outline-offset: -2px; }
+.cover > * { grid-area: 1 / 1; }
+.cover img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.cover .disc { width: 56px; height: 56px; transition: transform var(--ease); }
+.cover:hover .disc { transform: scale(1.06); }
 
-.mix { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 8px; }
-.glyph { display: grid; place-items: center; width: 24px; color: var(--muted); }
-#volume { flex: 1; min-width: 0; margin: 0 8px 0 0; accent-color: var(--text-2); cursor: pointer; }
-
-main { flex: 1; min-width: 0; overflow-y: auto; padding: 0 12px 16px; scrollbar-width: thin; scrollbar-color: #38383b transparent; }
-
-/* ---- forms ---- */
-
-.entry { display: flex; gap: 8px; }
-.entry button { flex: none; }
-#add, #search, #sc-add { position: sticky; top: 0; z-index: 1; padding: 12px 0; background: var(--page); }
-
-input[type="text"], input[type="search"], input[type="password"] {
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-  padding: 0 12px;
-  font: inherit;
-  color: var(--text);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  user-select: text;
+/* An empty deck shows a record waiting to be played. */
+.record {
+  width: 168px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--base) 0 5px, var(--accent) 6px 30px, transparent 31px),
+    repeating-radial-gradient(circle, oklch(0.2 0.01 var(--h)) 0 2px, oklch(0.255 0.012 var(--h)) 3px 4px);
 }
-input::placeholder { color: var(--muted); }
 
-#settings-tab { padding-top: 16px; }
-label { display: block; font-weight: 500; }
-.note { font-size: 13px; color: var(--text-2); }
-.note:empty { display: none; }
-#key-form .note { margin: 4px 0 12px; }
-#key-state { margin: 12px 0; }
+/* ---- lists ---- */
 
-.empty { padding: 48px 16px; text-align: center; }
-.empty p + p { margin-top: 4px; font-size: 13px; color: var(--muted); }
+main { flex: 1; min-width: 0; overflow-y: auto; background: var(--panel); border-radius: 12px; scrollbar-width: thin; scrollbar-color: var(--hover) transparent; }
+.head { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 8px; padding: 12px 8px 8px 16px; background: var(--panel); }
+.head h2 { font: 600 16px/28px var(--display); }
+.head .count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.head .quiet { margin-left: auto; }
 
-/* ---- track lists ---- */
-
-ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-li { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 8px 0 4px; border-radius: 8px; transition: background-color var(--ease); }
-li:hover, li:focus-within { background: var(--card); }
+ol { list-style: none; margin: 0; padding: 0 8px 8px; display: flex; flex-direction: column; }
+li { position: relative; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 8px; border-radius: 8px; transition: background-color var(--ease); }
+li:hover, li:focus-within { background: var(--raised); }
 li[aria-current] { background: var(--raised); }
+/* Rows out of view are not laid out. The focus ring moves inside, where it is not clipped. */
+#queue li, #sc-queue li { flex: none; content-visibility: auto; contain-intrinsic-size: auto 52px; }
+li button:focus-visible { outline-offset: -2px; }
 
-.media { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
-.media img { flex: none; width: 64px; height: 36px; object-fit: cover; border-radius: 4px; background: var(--raised); }
-.media .words { min-width: 0; display: flex; flex-direction: column; }
+.media { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 12px; border-radius: 8px; text-align: left; }
+.thumb { position: relative; flex: none; width: 64px; height: 36px; overflow: hidden; border-radius: 6px; background: var(--raised); }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#sc-queue .thumb { width: 36px; }
+.words { min-width: 0; display: flex; flex-direction: column; }
 .words strong, .words small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.words strong { font-size: 14px; line-height: 20px; font-weight: 400; }
+.words strong { line-height: 20px; font-weight: 400; }
 .words small { font-size: 12px; line-height: 16px; color: var(--muted); }
 
-.index { flex: none; width: 32px; text-align: right; font: 12px/16px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
-
-/* The loaded track swaps its number for three still level bars. */
-li[aria-current] .index { color: transparent; background:
-    linear-gradient(var(--signal), var(--signal)) calc(100% - 8px) calc(50% + 2px) / 2px 8px no-repeat,
-    linear-gradient(var(--signal), var(--signal)) calc(100% - 4px) 50% / 2px 12px no-repeat,
-    linear-gradient(var(--signal), var(--signal)) 100% calc(50% + 3px) / 2px 6px no-repeat;
+/* The loaded track: its name in the room's colour, and level bars over its picture. */
+li[aria-current] .words strong { font-weight: 600; color: var(--accent); }
+li[aria-current] .thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--accent), var(--accent)) calc(50% - 6px) calc(50% + 2px) / 3px 10px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) 50% 50% / 3px 16px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) calc(50% + 6px) calc(50% + 3px) / 3px 8px no-repeat,
+    oklch(0 0 0 / 0.62);
 }
-li[aria-current] .words strong { font-weight: 500; }
-
-button.pick { height: 44px; padding: 0; border: 0; background: transparent; text-align: left; }
-button.pick:hover { background: transparent; }
-button.pick:active { transform: none; }
 
 /* Reorder and remove stay out of the way until the row is hovered or focused. */
 .actions { display: none; flex: none; }
 li:hover .actions, li:focus-within .actions { display: flex; }
-.actions button.icon, #results button.icon { width: 28px; height: 28px; }
+li button.icon { width: 28px; height: 28px; }
 
-/* ---- compact: only the deck, with the video at the smallest size YouTube allows ---- */
+.empty { padding: 72px 24px; text-align: center; }
+.empty p:first-child { font: 600 16px/24px var(--display); }
+.empty p + p { margin-top: 4px; color: var(--text-2); text-wrap: balance; }
 
-.compact .bar, .compact main { display: none; }
-.compact .deck { width: 100%; flex-direction: row; border: 0; }
-.compact .stage { width: 200px; height: 200px; }
-.compact .controls { min-width: 0; padding: 8px 12px; justify-content: center; }
-.compact #now { font-size: 14px; line-height: 20px; }
-.compact #now-channel { font-size: 12px; line-height: 16px; height: 16px; }
-.compact .seek { margin-top: 4px; }
-.compact .transport { gap: 8px; margin-top: 0; }
-.compact button.play { width: 40px; height: 40px; }
-.compact .mix { margin-top: 4px; padding-top: 0; gap: 4px; }
+.note { font-size: 13px; color: var(--text-2); }
+.note:empty { display: none; }
+#search-note { padding: 4px 16px 12px; }
+#key-form { padding: 4px 16px 0; }
+#key-form label { font-weight: 500; }
+#key-form .note { margin: 4px 0 12px; }
+.keyline { display: flex; align-items: center; gap: 4px; min-height: 28px; margin: 12px 16px; }
+
+.tip { margin: 20px 16px 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.tip h3 { margin-bottom: 4px; font-size: 14px; font-weight: 500; }
+
+/* ---- transport, with the seek bar as its top edge ---- */
+
+.player {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 4px 16px 0;
+  background: var(--bar);
+}
+
+.scale { position: absolute; inset: -8px 0 auto; height: 20px; --at: 0%; }
+.scale::before { content: ""; position: absolute; inset: 8px 0 auto; height: 4px; background: linear-gradient(90deg, var(--accent) var(--at), oklch(1 0 0 / 0.16) var(--at)); }
+#seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: pointer; }
+#seek::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); opacity: 0; transition: opacity var(--ease); }
+.scale:hover #seek::-webkit-slider-thumb, #seek:focus-visible::-webkit-slider-thumb { opacity: 1; }
+#seek:focus-visible { outline-offset: -4px; }
+#seek:disabled { cursor: default; }
+#seek:disabled::-webkit-slider-thumb { opacity: 0 !important; }
+
+.times { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: pre; }
+#elapsed { color: var(--text); }
+.transport { display: flex; align-items: center; gap: 8px; }
+.tools { display: flex; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
+
+#volume { flex: 0 1 96px; min-width: 40px; height: 20px; margin: 0 8px 0 4px; appearance: none; background: none; cursor: pointer; }
+#volume::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--text-2) var(--level, 70%), oklch(1 0 0 / 0.16) var(--level, 70%)); }
+#volume::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: var(--text); }
+
+/* ---- compact: the player and nothing else, with the video at the smallest size YouTube allows ---- */
+
+body.compact { grid-template: minmax(0, 1fr) auto / 200px minmax(0, 1fr); }
+.compact .top, .compact main { display: none; }
+.compact .body, .compact .deck { display: contents; }
+.compact .stage { grid-area: 1 / 1 / 3 / 2; width: 200px; height: 200px; aspect-ratio: auto; border-radius: 0; }
+.compact .now { grid-area: 1 / 2; align-self: center; min-width: 0; padding: 4px 16px; }
+.compact #now { font-size: 16px; line-height: 20px; }
+.compact #now-channel { margin-top: 0; font-size: 13px; }
+.compact .player { grid-area: 2 / 2; grid-template-columns: auto auto; justify-content: space-between; gap: 0 8px; padding: 8px 12px; }
+.compact .transport { gap: 0; }
+.compact .tools { grid-column: 1 / 3; }
+.compact #volume { flex: 1; }
 
 /* ---- messages ---- */
 
 #status {
   position: fixed;
-  right: 12px;
-  bottom: 12px;
+  left: 50%;
+  bottom: 92px;
   z-index: 2;
-  max-width: calc(100vw - 24px);
-  padding: 8px 12px;
-  font-size: 13px;
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 16px;
+  background: var(--hover);
+  border-radius: 10px;
 }
+.compact #status { bottom: 8px; }
 #status:empty { display: none; }
-.error { color: var(--error); }
+.error, button.quiet.error { color: var(--error); }
 
 .offscreen { position: fixed; left: -10000px; top: 0; width: 200px; height: 200px; }
 

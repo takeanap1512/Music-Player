@@ -40,7 +40,7 @@ function within(start, timeout = 15000) {
 }
 
 /**
- * Returns {load, play, pause, stop, clear, setVolume, seek, progress}, matching the YouTube wrapper.
+ * Returns {load, play, pause, stop, clear, destroy, setVolume, seek, progress}, matching the YouTube wrapper.
  * The widget is only created once there is something to load.
  */
 export function createSoundCloud(holder, { onState, onError }) {
@@ -50,6 +50,7 @@ export function createSoundCloud(holder, { onState, onError }) {
   let wantsPlay = false;
   let volume = 70;
   let request = 0;
+  let startAt = 0; // seconds to jump to once the track starts; the widget cannot cue at a position
 
   function clear() {
     request += 1;
@@ -77,6 +78,8 @@ export function createSoundCloud(holder, { onState, onError }) {
     const on = (event, handle) => created.bind(event, () => created === widget && handle());
     on(SC.Widget.Events.PLAY, () => {
       created.setVolume(volume);
+      if (startAt) created.seekTo(startAt * 1000);
+      startAt = 0;
       onState("playing");
       details(created);
     });
@@ -85,9 +88,10 @@ export function createSoundCloud(holder, { onState, onError }) {
     on(SC.Widget.Events.ERROR, () => onError("SoundCloud không phát được bài này"));
   }
 
-  async function load(track, { autoplay }) {
+  async function load(track, { autoplay, start = 0 }) {
     const run = ++request;
     wantsPlay = autoplay;
+    startAt = start;
     try {
       const SC = await loadApi();
       if (run !== request) return;
@@ -125,7 +129,9 @@ export function createSoundCloud(holder, { onState, onError }) {
       widget?.seekTo(0);
     },
     clear,
+    destroy: clear,
     seek(seconds) {
+      startAt = 0;
       widget?.seekTo(seconds * 1000);
     },
     progress() {
