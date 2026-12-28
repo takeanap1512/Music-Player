@@ -1,96 +1,159 @@
-# Music Player
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="112" alt="Logo Music Player: mâm đĩa than có tay kim">
+</p>
 
-Ứng dụng nhỏ gọn cho Windows, viết bằng Rust với Tauri v2, phát nhạc YouTube và SoundCloud thông qua trình phát nhúng chính thức của từng dịch vụ trong WebView2, thiết kế để chạy song song khi chơi game.
+<h1 align="center">Music Player</h1>
+
+<p align="center">
+  Nghe YouTube và SoundCloud trong một cửa sổ nhỏ, nhẹ máy khi chơi game.<br>
+  Windows 10/11 64-bit · Rust · Tauri v2 · WebView2
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.jpg" width="820" alt="Cửa sổ chính: trình phát bên trái, hàng đợi bên phải, thanh điều khiển ở dưới">
+</p>
+
+## Giới thiệu
+
+Music Player phát nhạc qua trình phát nhúng chính thức của YouTube và SoundCloud, không cần mở cả trình duyệt. Trọng tâm của dự án là chiếm ít RAM:
+
+- **24 MB** khi mở app, chưa phát
+- **47 MB** khi phát YouTube 480p (bản trước: 146 MB)
+- **38 MB** khi phát SoundCloud (bản trước: 121 MB)
+- **26 MB** khi phát YouTube và thu nhỏ xuống thanh tác vụ
+
+Điều kiện đo và số liệu đầy đủ nằm ở phần [Hiệu năng](#hiệu-năng).
 
 ## Tính năng
 
-- Hai tab **YouTube** và **SoundCloud** tách biệt, mỗi bên có trình phát, hàng đợi, chế độ ngẫu nhiên và lặp lại riêng. Chuyển tab sẽ tạm dừng bên vừa rời.
-- YouTube: dán liên kết video hoặc danh sách phát; tìm kiếm trực tiếp (yêu cầu khóa API YouTube Data API v3).
-- SoundCloud: dán liên kết bài, playlist hoặc liên kết chia sẻ `on.soundcloud.com`. Không cần khóa API.
-- Hàng đợi phát nhạc hỗ trợ sắp xếp lại thứ tự, xóa từng bài và xóa toàn bộ (nút **Xoá hết**, bấm hai lần để xác nhận).
-- Luôn hiển thị trên cùng (always on top).
-- Giao diện hai cột: trình phát và thanh tua bên trái, hàng đợi bên phải.
-- Chế độ thu gọn (cửa sổ 520×200) chỉ còn trình phát.
-- Tự động khôi phục hai hàng đợi, tab đang mở, âm lượng và cài đặt khi mở lại ứng dụng.
+**Nghe nhạc**
 
-## Biên dịch và chạy
+- Hai tab YouTube và SoundCloud, mỗi tab có hàng đợi, trộn bài và lặp lại riêng.
+- Nhận link video, playlist và Mix của YouTube; link bài, playlist và link chia sẻ `on.soundcloud.com` của SoundCloud.
+- Tìm bài trên YouTube theo tên (cần [API key](#tìm-kiếm-youtube-bằng-api-key)).
+- Sắp xếp lại, xoá từng bài hoặc xoá cả hàng đợi.
+- Mở lại app thì hàng đợi, âm lượng và cài đặt vẫn còn.
 
-Yêu cầu:
+**Giao diện**
 
-- Rust
-- WebView2 (đã có sẵn trên Windows 11)
+- Màu của app đổi theo ảnh bìa bài đang chọn, kể cả thanh tiêu đề trên Windows 11.
+- Chế độ thu gọn 520×200 và nút ghim cửa sổ luôn ở trên cùng.
 
-Cấu hình đã kiểm thử: Rust GNU toolchain (`x86_64-pc-windows-gnu`, `rustc 1.100`) cùng MinGW-w64 từ MSYS2. Toolchain MSVC chưa được kiểm thử.
+<p align="center">
+  <img src="docs/compact.jpg" width="520" alt="Chế độ thu gọn">
+</p>
 
-Chạy ở chế độ phát triển (dev):
+**Tiết kiệm tài nguyên**
+
+- Trình phát chỉ được mở khi bấm phát, và tự đóng 30 giây sau khi chuyển sang tab kia.
+- Khi cả app chiếm quá 50 MB, phần RAM ít dùng được trả lại cho Windows (kiểm tra mỗi 3 giây).
+- Thu nhỏ xuống thanh tác vụ thì giao diện ngừng vẽ, nhạc vẫn phát và tự chuyển bài.
+
+## Bắt đầu
+
+### Chạy bản portable
+
+1. Giải nén cả file `MusicPlayer-portable.zip` vào một thư mục.
+2. Mở `music-player.exe`. Giữ `WebView2Loader.dll` ở cùng thư mục, thiếu file này app không chạy.
+
+App cần WebView2, có sẵn trên Windows 11. File chưa được ký số nên Windows SmartScreen có thể cảnh báo ở lần mở đầu tiên.
+
+Hiện repo chưa có bản phát hành để tải về, bạn có thể tự [build từ mã nguồn](#build-từ-mã-nguồn).
+
+### Sử dụng
+
+| Muốn | Làm |
+| --- | --- |
+| Thêm bài hoặc playlist | Dán link vào ô trên cùng rồi nhấn Enter |
+| Tìm bài | Gõ tên bài vào chính ô đó (tab YouTube) |
+| Xoá cả hàng đợi | Bấm **Xoá hết** hai lần |
+| Chơi game cho nhẹ | Thu nhỏ app xuống thanh tác vụ |
+| Giảm thêm CPU | Trong video YouTube, bấm bánh răng → **Quality** → **144p**. YouTube nhớ lựa chọn này |
+
+### Tìm kiếm YouTube bằng API key
+
+Dán link không cần key. Để tìm theo tên:
+
+1. Tạo một project trên [Google Cloud Console](https://console.cloud.google.com/) và bật **YouTube Data API v3**.
+2. Vào **Credentials**, tạo một **API key** và giới hạn key chỉ dùng cho YouTube Data API v3.
+3. Trong app, bấm nút **Cài đặt** ở góc trên bên phải rồi dán key.
+
+Hạn mức mặc định là 10.000 đơn vị mỗi ngày và mỗi lần tìm tốn 100 đơn vị, tức khoảng 100 lần tìm.
+
+> [!WARNING]
+> Key được lưu dạng văn bản thuần tại `%APPDATA%\dev.musicplayer.app\settings.json`. Đừng gửi file này cho người khác.
+
+## Hiệu năng
+
+| Trạng thái | RAM trước | RAM hiện tại | CPU trước | CPU hiện tại |
+| --- | ---: | ---: | ---: | ---: |
+| Mở app, chưa phát | 55 MB | **24 MB** | 1% | 2% |
+| YouTube 480p | 146 MB | **47 MB** | 34% | 42% |
+| YouTube 480p, chế độ thu gọn | 137 MB | **45 MB** | 29% | 34% |
+| YouTube 480p, thu nhỏ xuống thanh tác vụ | 57 MB | **26 MB** | 4% | 6% |
+| YouTube 144p | 86 MB | **42 MB** | 25% | 30% |
+| YouTube 144p, thu nhỏ xuống thanh tác vụ | 42 MB | **27 MB** | 6% | 5% |
+| SoundCloud | 121 MB | **38 MB** | 40% | 51% |
+| SoundCloud, thu nhỏ xuống thanh tác vụ | 42 MB | **25 MB** | 4% | 3% |
+
+*Trước* là bản 2026-12-05. RAM là số Task Manager hiện, cộng mọi tiến trình của app, lấy trung bình. CPU tính theo phần trăm của **một** nhân; trên máy đo có 12 luồng, 42% của một nhân là khoảng 3,5% cả máy.
+
+- **Phát ổn định:** không rớt khung hình nào trong 10.287 khung.
+- **Đánh đổi:** CPU khi phát cao hơn bản trước khoảng 5–11% của một nhân, nhiều khả năng do phải nạp lại phần RAM vừa trả.
+- **RAM dao động:** khi phát 480p, RAM vượt 60 MB trong khoảng 6% thời gian, cao nhất 71 MB.
+- **Bộ nhớ đã cấp phát (commit) không giảm**, vẫn khoảng 150–190 MB khi phát. App chỉ giảm phần RAM vật lý đang chiếm.
+- **Chưa đo** khi chạy cùng game thật.
+
+Phân bố chi tiết, phương pháp đo và lịch sử tối ưu: [docs/benchmarks.md](docs/benchmarks.md).
+
+## Build từ mã nguồn
+
+Cần Rust, MinGW-w64 (từ MSYS2) và WebView2. Dự án được build và thử với toolchain `x86_64-pc-windows-gnu`, `rustc 1.100`; toolchain MSVC chưa được thử.
+
+```powershell
+cargo install tauri-cli --version "^2"
+cd src-tauri
+cargo tauri build --no-bundle
+```
+
+Kết quả nằm ở `src-tauri/target/release/`: `music-player.exe` (khoảng 4 MB) và `WebView2Loader.dll`. Việc tạo bộ cài chưa được thử.
+
+Khi phát triển:
 
 ```powershell
 cd src-tauri
 cargo run
+cargo test
+cargo clippy --all-targets
 ```
 
-Build bản phát hành (release), không tạo bộ cài:
+## Cấu trúc mã nguồn
 
-```powershell
-cargo install tauri-cli --version "^2"
-cargo tauri build --no-bundle
-```
+Giao diện là HTML, CSS và JavaScript thuần, không cần Node hay bundler.
 
-File chạy nằm ở `src-tauri/target/release/music-player.exe` (khoảng 3,9 MB). Với toolchain GNU, giữ `WebView2Loader.dll` trong cùng thư mục. Việc tạo bộ cài chưa được thử.
+| Đường dẫn | Nhiệm vụ |
+| --- | --- |
+| `ui/app.js` | Trạng thái app, giao diện, tìm kiếm |
+| `ui/player.js`, `ui/soundcloud.js` | Điều khiển hai trình phát nhúng |
+| `ui/queue.js`, `ui/links.js` | Hàng đợi và nhận dạng link |
+| `ui/tint.js` | Lấy màu chủ đạo từ ảnh bìa |
+| `src-tauri/src/main.rs` | Khởi động, cửa sổ và các lệnh giao diện gọi tới |
+| `src-tauri/src/memory.rs` | Trả RAM ít dùng cho Windows |
+| `src-tauri/src/background.rs` | Giảm tải khi thu nhỏ |
+| `src-tauri/src/youtube.rs`, `src-tauri/src/soundcloud.rs` | Đọc thông tin bài và tìm kiếm |
+| `src-tauri/src/settings.rs` | Lưu và kiểm tra cài đặt |
 
-## Tạo khóa YouTube Data API v3
+Vẽ bằng GPU đang tắt để không tranh GPU với game. Nếu dùng cửa sổ lớn và thấy CPU cao, bạn có thể bỏ `--disable-gpu` trong `additionalBrowserArgs` của [tauri.conf.json](src-tauri/tauri.conf.json) rồi build lại.
 
-Tính năng dán liên kết trực tiếp không cần khóa API. Chỉ tính năng tìm kiếm mới cần khóa YouTube Data API v3:
+## Giới hạn
 
-1. Truy cập Google Cloud Console và tạo một project mới.
-2. Bật API **YouTube Data API v3**.
-3. Vào mục **Credentials** (Thông tin xác thực) để tạo một **API key**.
-4. Giới hạn (restrict) khóa này chỉ được dùng cho **YouTube Data API v3**.
-5. Mở ứng dụng, vào tab **Cài đặt** và dán khóa API vào.
+- Video bị chủ sở hữu chặn nhúng sẽ được bỏ qua, và YouTube vẫn có thể hiện quảng cáo.
+- Mix (playlist có ID bắt đầu bằng `RD`) do YouTube tạo riêng cho từng lần xem, nên danh sách có thể khác trên trình duyệt. Nếu không đọc được, app chỉ thêm video trong link.
+- Chưa tìm kiếm được trên SoundCloud, vì API của họ cần Client ID và việc đăng ký đòi gói Artist Pro.
+- Khi thu nhỏ, nhạc có thể chậm đi một chút so với thời gian thực (từ gần 0 tới 2,9 giây trong các lượt đo 45 giây).
+- Chưa có biểu tượng khay hệ thống, phím tắt toàn cục hay lớp phủ trong game.
+- [Điều khoản API của SoundCloud](https://developers.soundcloud.com/docs/api/terms-of-use) cấm trình phát gộp nội dung của họ với dịch vụ khác. Chưa rõ điều này có áp dụng cho trình phát nhúng hay không, và việc tách hai tab không bảo đảm là được phép.
 
-Lưu ý:
+## Ghi công
 
-- Hạn mức (quota) mặc định là 10.000 đơn vị/ngày; mỗi lượt tìm kiếm tiêu tốn 100 đơn vị.
-- Khóa API được lưu dưới dạng văn bản thuần (plain text) tại `%APPDATA%\dev.musicplayer.app\settings.json`.
-
-## Mức sử dụng tài nguyên
-
-Các số dưới đây đo với YouTube, trước khi thêm tab SoundCloud. SoundCloud chưa được đo.
-
-Điều kiện đo: bản release, 12 nhân logic, mỗi lần chạy khoảng 45 giây, cửa sổ bật luôn trên cùng, âm lượng bằng 0. Bộ nhớ là *private working set* của ứng dụng và toàn bộ tiến trình WebView2 liên quan; mức CPU tính theo phần trăm toàn hệ thống.
-
-| Trạng thái | Bộ nhớ | CPU | GPU | Ghi chú |
-| --- | --- | --- | --- | --- |
-| Đã tải video, chưa phát (bật GPU) | 164 MB | 0,15% | 0% | 1 lần đo |
-| Đang phát ở 360×203 (bật GPU) | 225–229 MB | 2,9–3,7% | 1,4–1,8% | 2 lần đo |
-| Đang phát ở 360×203 (tắt GPU, mặc định hiện tại) | 164–170 MB | 2,2–2,4% | 0,4–0,5% | 2 lần đo |
-| Đang phát thu gọn 200×200 (tắt GPU) | 166 MB | 2,3% | 0,3% | 1 lần đo |
-
-- Mục tiêu ban đầu là 80–150 MB hiện chưa đạt được.
-- Khi toàn bộ các nhân CPU đều bị tải trong 30 giây, vị trí phát vẫn tiến đều theo thời gian thực và không bị dừng để nạp (buffering), ở cả hai chế độ bật và tắt GPU.
-- Chưa đo: hành vi khi đang chạy game thực tế, hiện tượng giật/khựng âm thanh (audible stutter), và mức dùng CPU khi mở cửa sổ lớn.
-
-### Cấu hình tiết kiệm bộ nhớ
-
-Đo ngày 2026-12-03 trên bản release, 12 luồng, phát video đầu của một Mix 51 bài, âm lượng 0, cửa sổ 900×580. Mỗi cấu hình đo một lần, lấy trung vị 4 mẫu *private working set* của cả cây tiến trình.
-
-| Cấu hình | Bộ nhớ khi phát | Chưa phát | CPU |
-| --- | --- | --- | --- |
-| Trước (chỉ `--disable-gpu`) | 181 MB | 127 MB | 2,7% |
-| Hiện tại | 142 MB | 104 MB | 3,2% |
-
-Phần tiết kiệm đến từ các tham số trong `additionalBrowserArgs`: JavaScript chạy ở chế độ nhẹ (`--lite-mode`), chế độ thiết bị yếu, và gộp các tiến trình GPU, mạng, âm thanh vào tiến trình trình duyệt (đổi lại các phần này không còn được tách riêng). Site isolation vẫn được giữ.
-
-## Bật lại GPU rendering
-
-Trạng thái "tắt GPU" mặc định hiện tại do tham số `--disable-gpu` trong trường `additionalBrowserArgs` tại tệp [src-tauri/tauri.conf.json](src-tauri/tauri.conf.json). Nếu bạn dùng cửa sổ kích thước lớn và thấy mức tiêu thụ CPU cao, có thể xóa `--disable-gpu` khỏi `additionalBrowserArgs` để khôi phục kết xuất bằng GPU.
-
-## Giới hạn hiện tại
-
-- Các video bị chủ sở hữu chặn nhúng (embed) sẽ bị bỏ qua.
-- YouTube vẫn có thể hiển thị quảng cáo do ứng dụng dùng trình phát chính thức.
-- Liên kết dạng "Mix" (ID danh sách phát bắt đầu bằng `RD`) do YouTube tự tạo, nên các bài đọc được có thể khác danh sách thấy trên trình duyệt. Nếu không đọc được thì chỉ thêm video trong liên kết.
-- Chưa tìm kiếm được trên SoundCloud: API của họ cần Client ID, mà muốn đăng ký phải có gói Artist Pro.
-- [Điều khoản API của SoundCloud](https://developers.soundcloud.com/docs/api/terms-of-use) cấm trình phát gộp nội dung SoundCloud với dịch vụ khác. Chưa rõ điều khoản đó có áp dụng cho trình phát nhúng hay không; tách hai tab riêng không bảo đảm là được phép.
-- Lỗi đã biết: sau khi đóng cửa sổ, tiến trình `music-player.exe` đôi khi không thoát. Có thể kết thúc nó trong Task Manager.
-- Chưa có biểu tượng khay hệ thống (tray icon), phím tắt toàn cục (global hotkeys) hay lớp phủ trong game (in-game overlay).
+Ảnh chụp màn hình dùng ảnh bìa các phim mở của [Blender Studio](https://studio.blender.org/films/). YouTube và SoundCloud là nhãn hiệu của chủ sở hữu tương ứng; dự án này không liên kết với họ.

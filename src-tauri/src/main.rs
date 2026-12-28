@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod background;
+mod memory;
 mod settings;
 mod soundcloud;
 mod youtube;
@@ -76,6 +78,32 @@ fn set_compact(window: tauri::WebviewWindow, compact: bool) -> Result<(), String
     fit_window(&window, compact).map_err(|e| e.to_string())
 }
 
+/// Lets the title bar take on the colour of the page below it. Needs Windows 11.
+#[tauri::command]
+fn set_title_bar(window: tauri::WebviewWindow, red: u8, green: u8, blue: u8) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        #[link(name = "dwmapi")]
+        extern "system" {
+            fn DwmSetWindowAttribute(
+                window: *mut std::ffi::c_void,
+                attribute: u32,
+                value: *const u32,
+                size: u32,
+            ) -> i32;
+        }
+        const CAPTION_COLOR: u32 = 35;
+        let handle = window.hwnd().map_err(|e| e.to_string())?.0;
+        let colour = u32::from_le_bytes([red, green, blue, 0]);
+        if unsafe { DwmSetWindowAttribute(handle, CAPTION_COLOR, &colour, 4) } < 0 {
+            return Err("Windows không cho đổi màu thanh tiêu đề".into());
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (window, red, green, blue);
+    Ok(())
+}
+
 #[tauri::command]
 async fn video_info(
     client: State<'_, reqwest::Client>,
@@ -121,6 +149,8 @@ fn main() {
                 if settings.player.compact {
                     fit_window(&window, true)?;
                 }
+                background::watch(&window);
+                memory::keep_small();
             }
             app.manage(Store {
                 path,
@@ -134,6 +164,7 @@ fn main() {
             set_api_key,
             set_always_on_top,
             set_compact,
+            set_title_bar,
             video_info,
             search,
             soundcloud_info,
