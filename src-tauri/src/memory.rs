@@ -23,8 +23,8 @@ pub fn keep_small() {
 #[cfg(not(windows))]
 pub fn keep_small() {}
 
-/// With the limit below, a playing video is trimmed every few seconds. Measured on
-/// 2026-12-23, that cost no measurable CPU time and never made playback wait.
+/// With the limit below, a playing video is trimmed every few seconds. That never made
+/// playback wait, but pages coming back cost some CPU: see docs/benchmarks.md.
 #[cfg(windows)]
 const CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(3);
 
