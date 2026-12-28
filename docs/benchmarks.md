@@ -18,23 +18,22 @@
 
 - **RAM** là *private working set*, cột "Memory" trong Task Manager, cộng `music-player.exe` và mọi tiến trình WebView2 của nó.
 - **Commit** là bộ nhớ đã cấp phát, kể cả phần không nằm trong RAM.
-- **CPU** tính theo phần trăm của một nhân. Chia cho 12 để ra phần trăm cả máy đo.
-- App chạy trên một desktop ẩn, trang vẫn ở trạng thái hiển thị. Máy vẫn có thể đang được dùng cho việc khác, nên CPU dao động nhiều giữa các lượt.
+- App chạy trên một desktop ẩn, trang vẫn ở trạng thái hiển thị. Máy vẫn có thể đang được dùng cho việc khác trong lúc đo.
 
-## RAM và CPU
+## RAM
 
 RAM và commit tính bằng MB.
 
-| Trạng thái | Trung bình | Trung vị | p95 | Thấp nhất – cao nhất | Thời gian trên 60 MB | Commit | CPU (từng lượt) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Mở app, chưa phát | 24,4 | 25,3 | 28,2 | 17 – 30 | 0% | 83 | 2,3% (1,7–3,2) |
-| YouTube 480p | 46,6 | 47,2 | 60,0 | 2 – 71 | 6% | 192 | 41,8% (37,1–44,9) |
-| YouTube 480p, chế độ thu gọn | 45,0 | 46,0 | 52,2 | 4 – 63 | 2% | 188 | 34,3% (28,0–38,4) |
-| YouTube 480p, thu nhỏ xuống thanh tác vụ | 26,3 | 24,6 | 49,2 | 12 – 50 | 0% | 189 | 5,7% (4,7–7,3) |
-| YouTube 144p | 42,3 | 44,2 | 51,7 | 9 – 62 | 2% | 168 | 30,2% (22,2–37,8) |
-| YouTube 144p, thu nhỏ xuống thanh tác vụ | 26,7 | 27,3 | 34,3 | 2 – 35 | 0% | 167 | 5,4% (4,0–7,1) |
-| SoundCloud | 38,4 | 40,1 | 50,3 | 12 – 56 | 0% | 159 | 51,0% (36,3–62,9) |
-| SoundCloud, thu nhỏ xuống thanh tác vụ | 25,3 | 28,0 | 37,0 | 2 – 38 | 0% | 151 | 3,2% (2,4–4,1) |
+| Trạng thái | Trung bình | Trung vị | p95 | Thấp nhất – cao nhất | Thời gian trên 60 MB | Commit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mở app, chưa phát | 24,4 | 25,3 | 28,2 | 17 – 30 | 0% | 83 |
+| YouTube 480p | 46,6 | 47,2 | 60,0 | 2 – 71 | 6% | 192 |
+| YouTube 480p, chế độ thu gọn | 45,0 | 46,0 | 52,2 | 4 – 63 | 2% | 188 |
+| YouTube 480p, thu nhỏ xuống thanh tác vụ | 26,3 | 24,6 | 49,2 | 12 – 50 | 0% | 189 |
+| YouTube 144p | 42,3 | 44,2 | 51,7 | 9 – 62 | 2% | 168 |
+| YouTube 144p, thu nhỏ xuống thanh tác vụ | 26,7 | 27,3 | 34,3 | 2 – 35 | 0% | 167 |
+| SoundCloud | 38,4 | 40,1 | 50,3 | 12 – 56 | 0% | 159 |
+| SoundCloud, thu nhỏ xuống thanh tác vụ | 25,3 | 28,0 | 37,0 | 2 – 38 | 0% | 151 |
 
 ## Độ ổn định khi phát
 
@@ -58,7 +57,7 @@ Trung vị 1,00 giây (0,66–1,35, 6 lần).
 
 ## Cơ chế trả RAM
 
-Mỗi 3 giây, [memory.rs](../src-tauri/src/memory.rs) cộng RAM của cả cây tiến trình. Nếu quá 50 MB, nó gọi `EmptyWorkingSet` cho từng tiến trình. Windows chuyển các trang đó sang danh sách chờ hoặc bộ nhớ nén, nên ứng dụng khác dùng được RAM ấy, còn trang nào app cần thì được nạp lại. Đây là lý do RAM dao động theo nhịp và có lúc xuống rất thấp.
+Mỗi 3 giây, [memory.rs](../src-tauri/src/memory.rs) cộng RAM của cả cây tiến trình. Nếu quá 50 MB, nó gọi `EmptyWorkingSet` cho từng tiến trình. Windows chuyển các trang đó sang danh sách chờ hoặc bộ nhớ nén, nên ứng dụng khác dùng được RAM ấy, còn trang nào app cần thì được nạp lại, tốn thêm một ít CPU. Đây là lý do RAM dao động theo nhịp và có lúc xuống rất thấp.
 
 ## Chưa đo
 

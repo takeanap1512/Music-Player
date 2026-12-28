@@ -89,21 +89,20 @@ Hạn mức mặc định là 10.000 đơn vị mỗi ngày và mỗi lần tìm
 
 ## Hiệu năng
 
-| Trạng thái | RAM | CPU |
-| --- | ---: | ---: |
-| Mở app, chưa phát | **24 MB** | 2% |
-| YouTube 480p | **47 MB** | 42% |
-| YouTube 480p, chế độ thu gọn | **45 MB** | 34% |
-| YouTube 480p, thu nhỏ xuống thanh tác vụ | **26 MB** | 6% |
-| YouTube 144p | **42 MB** | 30% |
-| YouTube 144p, thu nhỏ xuống thanh tác vụ | **27 MB** | 5% |
-| SoundCloud | **38 MB** | 51% |
-| SoundCloud, thu nhỏ xuống thanh tác vụ | **25 MB** | 3% |
+| Trạng thái | RAM |
+| --- | ---: |
+| Mở app, chưa phát | **24 MB** |
+| YouTube 480p | **47 MB** |
+| YouTube 480p, chế độ thu gọn | **45 MB** |
+| YouTube 480p, thu nhỏ xuống thanh tác vụ | **26 MB** |
+| YouTube 144p | **42 MB** |
+| YouTube 144p, thu nhỏ xuống thanh tác vụ | **27 MB** |
+| SoundCloud | **38 MB** |
+| SoundCloud, thu nhỏ xuống thanh tác vụ | **25 MB** |
 
-RAM là số Task Manager hiện, cộng mọi tiến trình của app, lấy trung bình. CPU tính theo phần trăm của **một** nhân; trên máy đo có 12 luồng, 42% của một nhân là khoảng 3,5% cả máy.
+RAM là số Task Manager hiện, cộng mọi tiến trình của app, lấy trung bình.
 
 - **Phát ổn định:** không rớt khung hình nào trong 10.287 khung.
-- **Đánh đổi:** việc trả RAM tốn thêm một ít CPU khi phát, nhiều khả năng do phải nạp lại phần vừa trả.
 - **RAM dao động:** khi phát 480p, RAM vượt 60 MB trong khoảng 6% thời gian, cao nhất 71 MB.
 - **Bộ nhớ đã cấp phát (commit)** khoảng 150–190 MB khi phát. App chỉ giảm phần RAM vật lý đang chiếm.
 - **Chưa đo** khi chạy cùng game thật.
