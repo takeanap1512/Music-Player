@@ -53,12 +53,12 @@ Music Player phát nhạc qua trình phát nhúng chính thức của YouTube v�
 
 ### Chạy bản portable
 
-1. Giải nén cả file `MusicPlayer-portable.zip` vào một thư mục.
+1. Tải `MusicPlayer-portable.zip` từ [bản phát hành mới nhất](https://github.com/takeanap1512/Music-Player/releases/latest) và giải nén cả file vào một thư mục.
 2. Mở `music-player.exe`. Giữ `WebView2Loader.dll` ở cùng thư mục, thiếu file này app không chạy.
 
 App cần WebView2, có sẵn trên Windows 11. File chưa được ký số nên Windows SmartScreen có thể cảnh báo ở lần mở đầu tiên.
 
-Hiện repo chưa có bản phát hành để tải về, bạn có thể tự [build từ mã nguồn](#build-từ-mã-nguồn).
+Bạn cũng có thể tự [build từ mã nguồn](#build-từ-mã-nguồn).
 
 ### Sử dụng
 
