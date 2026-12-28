@@ -157,7 +157,3 @@ Vẽ bằng GPU đang tắt để không tranh GPU với game. Nếu dùng cửa
 - Khi thu nhỏ, nhạc có thể chậm đi một chút so với thời gian thực (từ gần 0 tới 2,9 giây trong các lượt đo 45 giây).
 - Chưa có biểu tượng khay hệ thống, phím tắt toàn cục hay lớp phủ trong game.
 - [Điều khoản API của SoundCloud](https://developers.soundcloud.com/docs/api/terms-of-use) cấm trình phát gộp nội dung của họ với dịch vụ khác. Chưa rõ điều này có áp dụng cho trình phát nhúng hay không, và việc tách hai tab không bảo đảm là được phép.
-
-## Ghi công
-
-Ảnh bìa trong ảnh chụp màn hình thuộc về các nghệ sĩ và đơn vị phát hành: GREY D, Phương Mỹ Chi x DTAP, OSAD, Sơn Tùng M-TP, Hoàng Thùy Linh, HIEUTHUHAI, NEGAV và Kiều Anh. Ảnh chỉ dùng để minh hoạ giao diện. YouTube và SoundCloud là nhãn hiệu của chủ sở hữu tương ứng; dự án này không liên kết với họ.
