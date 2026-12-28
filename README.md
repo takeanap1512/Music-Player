@@ -40,6 +40,10 @@ Music Player phát nhạc qua trình phát nhúng chính thức của YouTube v�
 - Chế độ thu gọn 520×200 và nút ghim cửa sổ luôn ở trên cùng.
 
 <p align="center">
+  <img src="docs/theme-silver.jpg" width="520" alt="App chuyển sang màu xám bạc theo ảnh bìa">
+</p>
+
+<p align="center">
   <img src="docs/compact.jpg" width="520" alt="Chế độ thu gọn">
 </p>
 
@@ -156,4 +160,4 @@ Vẽ bằng GPU đang tắt để không tranh GPU với game. Nếu dùng cửa
 
 ## Ghi công
 
-Ảnh chụp màn hình dùng ảnh bìa các phim mở của [Blender Studio](https://studio.blender.org/films/). YouTube và SoundCloud là nhãn hiệu của chủ sở hữu tương ứng; dự án này không liên kết với họ.
+Ảnh bìa trong ảnh chụp màn hình thuộc về các nghệ sĩ và đơn vị phát hành: GREY D, Phương Mỹ Chi x DTAP, OSAD, Sơn Tùng M-TP, Hoàng Thùy Linh, HIEUTHUHAI, NEGAV và Kiều Anh. Ảnh chỉ dùng để minh hoạ giao diện. YouTube và SoundCloud là nhãn hiệu của chủ sở hữu tương ứng; dự án này không liên kết với họ.
