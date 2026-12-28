@@ -18,8 +18,8 @@
 Music Player phát nhạc qua trình phát nhúng chính thức của YouTube và SoundCloud, không cần mở cả trình duyệt. Trọng tâm của dự án là chiếm ít RAM:
 
 - **24 MB** khi mở app, chưa phát
-- **47 MB** khi phát YouTube 480p (bản trước: 146 MB)
-- **38 MB** khi phát SoundCloud (bản trước: 121 MB)
+- **47 MB** khi phát YouTube 480p
+- **38 MB** khi phát SoundCloud
 - **26 MB** khi phát YouTube và thu nhỏ xuống thanh tác vụ
 
 Điều kiện đo và số liệu đầy đủ nằm ở phần [Hiệu năng](#hiệu-năng).
@@ -89,26 +89,26 @@ Hạn mức mặc định là 10.000 đơn vị mỗi ngày và mỗi lần tìm
 
 ## Hiệu năng
 
-| Trạng thái | RAM trước | RAM hiện tại | CPU trước | CPU hiện tại |
-| --- | ---: | ---: | ---: | ---: |
-| Mở app, chưa phát | 55 MB | **24 MB** | 1% | 2% |
-| YouTube 480p | 146 MB | **47 MB** | 34% | 42% |
-| YouTube 480p, chế độ thu gọn | 137 MB | **45 MB** | 29% | 34% |
-| YouTube 480p, thu nhỏ xuống thanh tác vụ | 57 MB | **26 MB** | 4% | 6% |
-| YouTube 144p | 86 MB | **42 MB** | 25% | 30% |
-| YouTube 144p, thu nhỏ xuống thanh tác vụ | 42 MB | **27 MB** | 6% | 5% |
-| SoundCloud | 121 MB | **38 MB** | 40% | 51% |
-| SoundCloud, thu nhỏ xuống thanh tác vụ | 42 MB | **25 MB** | 4% | 3% |
+| Trạng thái | RAM | CPU |
+| --- | ---: | ---: |
+| Mở app, chưa phát | **24 MB** | 2% |
+| YouTube 480p | **47 MB** | 42% |
+| YouTube 480p, chế độ thu gọn | **45 MB** | 34% |
+| YouTube 480p, thu nhỏ xuống thanh tác vụ | **26 MB** | 6% |
+| YouTube 144p | **42 MB** | 30% |
+| YouTube 144p, thu nhỏ xuống thanh tác vụ | **27 MB** | 5% |
+| SoundCloud | **38 MB** | 51% |
+| SoundCloud, thu nhỏ xuống thanh tác vụ | **25 MB** | 3% |
 
-*Trước* là bản 2026-12-05. RAM là số Task Manager hiện, cộng mọi tiến trình của app, lấy trung bình. CPU tính theo phần trăm của **một** nhân; trên máy đo có 12 luồng, 42% của một nhân là khoảng 3,5% cả máy.
+RAM là số Task Manager hiện, cộng mọi tiến trình của app, lấy trung bình. CPU tính theo phần trăm của **một** nhân; trên máy đo có 12 luồng, 42% của một nhân là khoảng 3,5% cả máy.
 
 - **Phát ổn định:** không rớt khung hình nào trong 10.287 khung.
-- **Đánh đổi:** CPU khi phát cao hơn bản trước khoảng 5–11% của một nhân, nhiều khả năng do phải nạp lại phần RAM vừa trả.
+- **Đánh đổi:** việc trả RAM tốn thêm một ít CPU khi phát, nhiều khả năng do phải nạp lại phần vừa trả.
 - **RAM dao động:** khi phát 480p, RAM vượt 60 MB trong khoảng 6% thời gian, cao nhất 71 MB.
-- **Bộ nhớ đã cấp phát (commit) không giảm**, vẫn khoảng 150–190 MB khi phát. App chỉ giảm phần RAM vật lý đang chiếm.
+- **Bộ nhớ đã cấp phát (commit)** khoảng 150–190 MB khi phát. App chỉ giảm phần RAM vật lý đang chiếm.
 - **Chưa đo** khi chạy cùng game thật.
 
-Phân bố chi tiết, phương pháp đo và lịch sử tối ưu: [docs/benchmarks.md](docs/benchmarks.md).
+Phân bố chi tiết và phương pháp đo: [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Build từ mã nguồn
 
